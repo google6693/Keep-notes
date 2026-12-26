@@ -3,32 +3,56 @@ import {
   Archive,
   ArrowLeft,
   BellPlus,
+  Check,
+  CheckSquare,
   Copy,
   MoreVertical,
   Palette,
   Pin,
+  Plus,
   PlusSquare,
   Redo2,
+  RotateCcw,
   Share2,
+  Square,
   Tag,
   Trash2,
   Undo2,
   UserPlus,
+  X,
 } from 'lucide-react';
-import { EDITOR_COLORS, type NoteItem } from '../data/notes';
+import { EDITOR_COLORS, type ChecklistItem, type NoteItem } from '../data/notes';
 import { NOTE_LIMITS } from '../lib/crypto';
+
+export interface NoteDraft {
+  id?: string;
+  title: string;
+  body: string;
+  checklist?: ChecklistItem[];
+  color: string;
+  pinned: boolean;
+  label: string;
+}
 
 interface NoteEditorProps {
   open: boolean;
   note: NoteItem | null;
   onClose: () => void;
-  onSave: (draft: { id?: string; title: string; body: string; color: string; pinned: boolean; label: string }) => void;
+  onSave: (draft: NoteDraft) => void;
   onDelete: (noteId?: string) => void;
-  onCopy: (draft: { title: string; body: string; color: string; label: string }) => void;
-  onArchive: (draft: { id?: string; title: string; body: string; color: string; pinned: boolean; label: string }) => void;
+  onRestore?: (noteId: string) => void;
+  onCopy: (draft: Omit<NoteDraft, 'id' | 'pinned'>) => void;
+  onArchive: (draft: NoteDraft) => void;
   onShare: (title: string, body: string) => void;
   onSendLabel: (title: string, body: string) => void;
   onToast: (msg: string) => void;
+}
+
+function checklistToText(items: ChecklistItem[]): string {
+  return items
+    .map((item) => item.text.trim())
+    .filter(Boolean)
+    .join('\n');
 }
 
 export const NoteEditor: React.FC<NoteEditorProps> = ({
@@ -37,6 +61,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   onClose,
   onSave,
   onDelete,
+  onRestore,
   onCopy,
   onArchive,
   onShare,
@@ -45,6 +70,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 }) => {
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
+  const [checklist, setChecklist] = useState<ChecklistItem[] | null>(null);
+  const [newItemText, setNewItemText] = useState('');
   const [color, setColor] = useState('#202124');
   const [pinned, setPinned] = useState(false);
   const [label, setLabel] = useState('');
@@ -57,14 +84,16 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const menuRef = useRef<HTMLDivElement>(null);
   const moreBtnRef = useRef<HTMLButtonElement>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
+  const newItemRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!open) return;
-    const initialBody =
-      note?.body ??
-      (note?.checklist ? note.checklist.map((i) => i.text).join('\n') : '');
+    const hasChecklist = Boolean(note?.checklist && note.checklist.length > 0);
+    const initialBody = note?.body ?? '';
     setTitle(note?.title ?? '');
     setBody(initialBody);
+    setChecklist(hasChecklist ? note!.checklist!.map((i) => ({ ...i })) : null);
+    setNewItemText('');
     setColor(note?.color ?? '#202124');
     setPinned(note?.pinned ?? false);
     setLabel(note?.label ?? '');
@@ -96,18 +125,50 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
   if (!open) return null;
 
-  const handleBack = () => {
-    const trimmedTitle = title.trim();
-    const trimmedBody = body.trim();
-    if (trimmedTitle || trimmedBody || note) {
-      onSave({
-        id: note?.id,
-        title: title.slice(0, NOTE_LIMITS.TITLE_MAX),
-        body: body.slice(0, NOTE_LIMITS.BODY_MAX),
-        color,
-        pinned,
-        label: label.trim().slice(0, NOTE_LIMITS.LABEL_MAX),
-      });
+  const isTrashed = Boolean(note?.trashed);
+
+  const buildDraft = (): NoteDraft => {
+    const cleanChecklist = checklist
+      ? [
+          ...checklist
+            .map((item) => ({ ...item, text: item.text.trim() }))
+            .filter((item) => item.text.length > 0),
+          ...(newItemText.trim()
+            ? [{ text: newItemText.trim(), done: false }]
+            : []),
+        ]
+      : undefined;
+
+    return {
+      id: note?.id,
+      title: title.slice(0, NOTE_LIMITS.TITLE_MAX),
+      body: cleanChecklist ? '' : body.slice(0, NOTE_LIMITS.BODY_MAX),
+      checklist: cleanChecklist,
+      color,
+      pinned,
+      label: label.trim().slice(0, NOTE_LIMITS.LABEL_MAX),
+    };
+  };
+
+  const getPlainBodyForSync = () => {
+    if (checklist) {
+      const items = [
+        ...checklist.map((i) => i.text.trim()).filter(Boolean),
+        ...(newItemText.trim() ? [newItemText.trim()] : []),
+      ];
+      return items.join('\n');
+    }
+    return body.trim();
+  };
+
+  const handleSaveAndClose = () => {
+    const draft = buildDraft();
+    const hasContent =
+      draft.title.trim().length > 0 ||
+      draft.body.trim().length > 0 ||
+      Boolean(draft.checklist && draft.checklist.length > 0);
+    if (hasContent || note) {
+      onSave(draft);
     }
     onClose();
   };
@@ -120,7 +181,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   };
 
   const handleUndo = () => {
-    if (undoStack.length <= 1) return;
+    if (checklist || undoStack.length <= 1) return;
     const nextUndo = undoStack.slice(0, -1);
     const popped = undoStack[undoStack.length - 1];
     setUndoStack(nextUndo);
@@ -129,7 +190,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   };
 
   const handleRedo = () => {
-    if (redoStack.length === 0) return;
+    if (checklist || redoStack.length === 0) return;
     const nextRedo = redoStack.slice(0, -1);
     const restored = redoStack[redoStack.length - 1];
     setRedoStack(nextRedo);
@@ -137,12 +198,46 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     setBody(restored);
   };
 
+  const handleAddChecklistItem = () => {
+    const text = newItemText.trim();
+    if (!text) {
+      newItemRef.current?.focus();
+      return;
+    }
+    setChecklist((prev) => [...(prev ?? []), { text, done: false }]);
+    setNewItemText('');
+    setTimeout(() => newItemRef.current?.focus(), 20);
+  };
+
+  const handleToggleChecklistMode = () => {
+    if (checklist) {
+      const converted = checklistToText([
+        ...checklist,
+        ...(newItemText.trim() ? [{ text: newItemText.trim(), done: false }] : []),
+      ]);
+      setChecklist(null);
+      setNewItemText('');
+      handleBodyChange(converted);
+      setTimeout(() => bodyRef.current?.focus(), 40);
+    } else {
+      const lines = body
+        .split('\n')
+        .map((line) => line.replace(/^[-*•]\s*/, '').trim())
+        .filter(Boolean);
+      setChecklist(lines.map((text) => ({ text, done: false })));
+      setBody('');
+      setTimeout(() => newItemRef.current?.focus(), 40);
+    }
+  };
+
   const handleShareClick = () => {
     const currentTitle = title.trim();
-    const currentBody = body.trim();
+    const currentBody = getPlainBodyForSync();
     setMenuOpen(false);
     setTitle('');
     setBody('');
+    setChecklist(null);
+    setNewItemText('');
     setUndoStack(['']);
     setRedoStack([]);
     setColorOpen(false);
@@ -152,10 +247,12 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
   const handleLabelClick = () => {
     const currentTitle = title.trim();
-    const currentBody = body.trim();
+    const currentBody = getPlainBodyForSync();
     setMenuOpen(false);
     setTitle('');
     setBody('');
+    setChecklist(null);
+    setNewItemText('');
     setUndoStack(['']);
     setRedoStack([]);
     setColorOpen(false);
@@ -171,50 +268,74 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       <header className="relative flex h-14 items-center justify-between px-2">
         <button
           type="button"
-          onClick={handleBack}
-          aria-label="Back"
+          onClick={handleSaveAndClose}
+          aria-label="Save and go back"
           className="inline-flex h-11 w-11 items-center justify-center rounded-full text-[#9aa0a6] transition hover:bg-white/8 hover:text-[#e8eaed]"
         >
           <ArrowLeft className="h-5 w-5" />
         </button>
 
         <div className="flex items-center gap-0.5">
-          <button
-            type="button"
-            onClick={() => setPinned((p) => !p)}
-            aria-label={pinned ? 'Unpin note' : 'Pin note'}
-            className={`inline-flex h-11 w-11 items-center justify-center rounded-full transition hover:bg-white/8 ${
-              pinned ? 'text-[#fdd663]' : 'text-[#9aa0a6] hover:text-[#e8eaed]'
-            }`}
-          >
-            <Pin className="h-5 w-5" fill={pinned ? 'currentColor' : 'none'} />
-          </button>
-          <button
-            type="button"
-            onClick={() => onToast('Reminders available when signed in')}
-            aria-label="Add reminder"
-            className="inline-flex h-11 w-11 items-center justify-center rounded-full text-[#9aa0a6] transition hover:bg-white/8 hover:text-[#e8eaed]"
-          >
-            <BellPlus className="h-5 w-5" />
-          </button>
+          {isTrashed && note && onRestore && (
+            <button
+              type="button"
+              onClick={() => {
+                onRestore(note.id);
+                onClose();
+              }}
+              aria-label="Restore note"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-full text-[#8ab4f8] transition hover:bg-white/8"
+            >
+              <RotateCcw className="h-5 w-5" />
+            </button>
+          )}
+
+          {!isTrashed && (
+            <>
+              <button
+                type="button"
+                onClick={() => setPinned((p) => !p)}
+                aria-label={pinned ? 'Unpin note' : 'Pin note'}
+                className={`inline-flex h-11 w-11 items-center justify-center rounded-full transition hover:bg-white/8 ${
+                  pinned ? 'text-[#fdd663]' : 'text-[#9aa0a6] hover:text-[#e8eaed]'
+                }`}
+              >
+                <Pin className="h-5 w-5" fill={pinned ? 'currentColor' : 'none'} />
+              </button>
+              <button
+                type="button"
+                onClick={() => onToast('Reminders available when signed in')}
+                aria-label="Add reminder"
+                className="inline-flex h-11 w-11 items-center justify-center rounded-full text-[#9aa0a6] transition hover:bg-white/8 hover:text-[#e8eaed]"
+              >
+                <BellPlus className="h-5 w-5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onArchive(buildDraft());
+                  onClose();
+                }}
+                aria-label="Archive note"
+                className="inline-flex h-11 w-11 items-center justify-center rounded-full text-[#9aa0a6] transition hover:bg-white/8 hover:text-[#e8eaed]"
+              >
+                <Archive className="h-5 w-5" />
+              </button>
+            </>
+          )}
+
           <button
             type="button"
             onClick={() => {
-              onArchive({
-                id: note?.id,
-                title: title.slice(0, NOTE_LIMITS.TITLE_MAX),
-                body: body.slice(0, NOTE_LIMITS.BODY_MAX),
-                color,
-                pinned,
-                label: label.trim().slice(0, NOTE_LIMITS.LABEL_MAX),
-              });
+              onDelete(note?.id);
               onClose();
             }}
-            aria-label="Archive note"
-            className="inline-flex h-11 w-11 items-center justify-center rounded-full text-[#9aa0a6] transition hover:bg-white/8 hover:text-[#e8eaed]"
+            aria-label={isTrashed ? 'Delete forever' : 'Delete note'}
+            className="inline-flex h-11 w-11 items-center justify-center rounded-full text-[#9aa0a6] transition hover:bg-white/8 hover:text-[#f28b82]"
           >
-            <Archive className="h-5 w-5" />
+            <Trash2 className="h-5 w-5" />
           </button>
+
           <button
             ref={moreBtnRef}
             type="button"
@@ -244,17 +365,19 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               className="flex w-full items-center gap-3.5 px-4 py-3 text-left text-sm text-[#e8eaed] hover:bg-white/8"
             >
               <Trash2 className="h-4 w-4 text-[#9aa0a6]" />
-              <span>Delete</span>
+              <span>{isTrashed ? 'Delete forever' : 'Delete'}</span>
             </button>
             <button
               type="button"
               onClick={() => {
                 setMenuOpen(false);
+                const draft = buildDraft();
                 onCopy({
-                  title: title.slice(0, NOTE_LIMITS.TITLE_MAX),
-                  body: body.slice(0, NOTE_LIMITS.BODY_MAX),
-                  color,
-                  label: label.trim().slice(0, NOTE_LIMITS.LABEL_MAX),
+                  title: draft.title,
+                  body: draft.body,
+                  checklist: draft.checklist,
+                  color: draft.color,
+                  label: draft.label,
                 });
               }}
               className="flex w-full items-center gap-3.5 px-4 py-3 text-left text-sm text-[#e8eaed] hover:bg-white/8"
@@ -318,19 +441,112 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           </div>
         )}
 
-        <textarea
-          ref={bodyRef}
-          value={body}
-          maxLength={NOTE_LIMITS.BODY_MAX}
-          onChange={(e) => handleBodyChange(e.target.value)}
-          placeholder="Note"
-          className="min-h-[260px] w-full flex-1 resize-none bg-transparent text-base leading-relaxed text-[#e8eaed] placeholder-[#9aa0a6] outline-none"
-        />
+        {checklist ? (
+          <div className="flex flex-col gap-1.5">
+            {checklist.map((item, idx) => (
+              <div key={idx} className="flex items-center gap-2.5 py-1">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setChecklist((prev) =>
+                      (prev ?? []).map((entry, i) =>
+                        i === idx ? { ...entry, done: !entry.done } : entry,
+                      ),
+                    )
+                  }
+                  aria-label={item.done ? 'Mark incomplete' : 'Mark complete'}
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#9aa0a6] transition hover:bg-white/8 hover:text-[#e8eaed]"
+                >
+                  {item.done ? (
+                    <CheckSquare className="h-5 w-5 text-[#fdd663]" />
+                  ) : (
+                    <Square className="h-5 w-5" />
+                  )}
+                </button>
+
+                <input
+                  type="text"
+                  value={item.text}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    setChecklist((prev) =>
+                      (prev ?? []).map((entry, i) =>
+                        i === idx ? { ...entry, text: nextVal } : entry,
+                      ),
+                    );
+                  }}
+                  placeholder="List item"
+                  className={`min-w-0 flex-1 bg-transparent text-[15.5px] outline-none placeholder-[#9aa0a6] ${
+                    item.done ? 'text-[#9aa0a6] line-through' : 'text-[#e8eaed]'
+                  }`}
+                />
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setChecklist((prev) => (prev ?? []).filter((_, i) => i !== idx))
+                  }
+                  aria-label="Delete list item"
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#9aa0a6] transition hover:bg-white/8 hover:text-[#f28b82]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            ))}
+
+            <div className="mt-1 flex items-center gap-2.5 border-t border-white/10 pt-2">
+              <button
+                type="button"
+                onClick={handleAddChecklistItem}
+                aria-label="Add list item"
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#9aa0a6] transition hover:bg-white/8 hover:text-[#e8eaed]"
+              >
+                <Plus className="h-5 w-5" />
+              </button>
+              <input
+                ref={newItemRef}
+                type="text"
+                value={newItemText}
+                onChange={(e) => setNewItemText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAddChecklistItem();
+                  }
+                }}
+                placeholder="List item"
+                className="min-w-0 flex-1 bg-transparent text-[15.5px] text-[#e8eaed] placeholder-[#9aa0a6] outline-none"
+              />
+              {newItemText.trim() && (
+                <button
+                  type="button"
+                  onClick={handleAddChecklistItem}
+                  className="rounded-full bg-[#8ab4f8]/15 px-3 py-1 text-xs font-medium text-[#8ab4f8]"
+                >
+                  Add
+                </button>
+              )}
+            </div>
+          </div>
+        ) : (
+          <textarea
+            ref={bodyRef}
+            value={body}
+            maxLength={NOTE_LIMITS.BODY_MAX}
+            onChange={(e) => handleBodyChange(e.target.value)}
+            placeholder="Note"
+            className="min-h-[260px] w-full flex-1 resize-none bg-transparent text-base leading-relaxed text-[#e8eaed] placeholder-[#9aa0a6] outline-none"
+          />
+        )}
 
         {label && !labelEditorOpen && (
-          <div className="mt-4 text-xs font-medium text-[#9aa0a6]">
-            Label: {label}
-          </div>
+          <button
+            type="button"
+            onClick={() => setLabelEditorOpen(true)}
+            className="mt-4 w-fit rounded-md bg-black/20 px-2.5 py-1 text-xs font-medium text-[#9aa0a6] transition hover:text-[#e8eaed]"
+          >
+            {label}
+          </button>
         )}
       </div>
 
@@ -355,9 +571,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         <div className="flex items-center gap-0.5">
           <button
             type="button"
-            onClick={() => handleBodyChange(body ? `${body}\n- ` : '- ')}
-            aria-label="Add list item"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-full text-[#9aa0a6] transition hover:bg-white/8 hover:text-[#e8eaed]"
+            onClick={handleToggleChecklistMode}
+            aria-label={checklist ? 'Switch to plain text' : 'Switch to checklist'}
+            className={`inline-flex h-10 w-10 items-center justify-center rounded-full transition hover:bg-white/8 ${
+              checklist ? 'text-[#fdd663]' : 'text-[#9aa0a6] hover:text-[#e8eaed]'
+            }`}
           >
             <PlusSquare className="h-5 w-5" />
           </button>
@@ -371,27 +589,38 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           >
             <Palette className="h-5 w-5" />
           </button>
-          <button
-            type="button"
-            onClick={handleUndo}
-            disabled={undoStack.length <= 1}
-            aria-label="Undo"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-full text-[#9aa0a6] transition hover:bg-white/8 hover:text-[#e8eaed] disabled:opacity-35"
-          >
-            <Undo2 className="h-5 w-5" />
-          </button>
-          <button
-            type="button"
-            onClick={handleRedo}
-            disabled={redoStack.length === 0}
-            aria-label="Redo"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-full text-[#9aa0a6] transition hover:bg-white/8 hover:text-[#e8eaed] disabled:opacity-35"
-          >
-            <Redo2 className="h-5 w-5" />
-          </button>
+          {!checklist && (
+            <>
+              <button
+                type="button"
+                onClick={handleUndo}
+                disabled={undoStack.length <= 1}
+                aria-label="Undo"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-full text-[#9aa0a6] transition hover:bg-white/8 hover:text-[#e8eaed] disabled:opacity-35"
+              >
+                <Undo2 className="h-5 w-5" />
+              </button>
+              <button
+                type="button"
+                onClick={handleRedo}
+                disabled={redoStack.length === 0}
+                aria-label="Redo"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-full text-[#9aa0a6] transition hover:bg-white/8 hover:text-[#e8eaed] disabled:opacity-35"
+              >
+                <Redo2 className="h-5 w-5" />
+              </button>
+            </>
+          )}
         </div>
 
-        <span className="pr-2.5 text-xs text-[#9aa0a6]">Edited just now</span>
+        <button
+          type="button"
+          onClick={handleSaveAndClose}
+          className="inline-flex items-center gap-1.5 rounded-full bg-[#8ab4f8] px-3.5 py-1.5 text-xs font-medium text-[#202124] transition hover:opacity-90 active:scale-95"
+        >
+          <Check className="h-3.5 w-3.5" />
+          <span>Save</span>
+        </button>
       </div>
     </div>
   );

@@ -51,7 +51,7 @@ import {
 } from './lib/firebase';
 import { NavDrawer } from './components/NavDrawer';
 import { NoteCard } from './components/NoteCard';
-import { NoteEditor } from './components/NoteEditor';
+import { NoteEditor, type NoteDraft } from './components/NoteEditor';
 import { SearchView } from './components/SearchView';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallButton } from './components/PWAInstallButton';
@@ -117,18 +117,28 @@ export default function App() {
     body: '',
   });
 
-  const [toastMsg, setToastMsg] = useState('');
+  const [quickTitle, setQuickTitle] = useState('');
+  const [quickBody, setQuickBody] = useState('');
+  const [quickExpanded, setQuickExpanded] = useState(false);
+
+  const [toast, setToast] = useState<{
+    msg: string;
+    undoId?: string;
+  } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const syncedIdsRef = useRef<Set<string>>(new Set());
 
-  const showToast = useCallback((msg: string) => {
+  const showToast = useCallback((msg: string, undoId?: string) => {
     if (!msg) return;
-    setToastMsg(msg);
+    setToast({ msg, undoId });
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = window.setTimeout(() => setToastMsg(''), 2200);
+    toastTimerRef.current = window.setTimeout(
+      () => setToast(null),
+      undoId ? 4000 : 2200,
+    );
   }, []);
 
   useEffect(() => {
@@ -237,28 +247,21 @@ export default function App() {
   }, []);
 
   const handleSaveNote = useCallback(
-    (draft: {
-      id?: string;
-      title: string;
-      body: string;
-      color: string;
-      pinned: boolean;
-      label: string;
-    }) => {
-      if (!draft.id && !draft.title.trim() && !draft.body.trim()) return;
+    (draft: NoteDraft) => {
+      const hasChecklist = Boolean(draft.checklist && draft.checklist.length > 0);
+      if (!draft.id && !draft.title.trim() && !draft.body.trim() && !hasChecklist) {
+        return;
+      }
       if (draft.id) {
         let updatedItem: NoteItem | null = null;
         setNotes((prev) =>
           prev.map((n) => {
             if (n.id !== draft.id) return n;
-            const keepChecklist =
-              n.checklist &&
-              n.checklist.map((i) => i.text).join('\n') === draft.body;
             updatedItem = {
               ...n,
               title: draft.title,
-              body: keepChecklist ? undefined : draft.body,
-              checklist: keepChecklist ? n.checklist : undefined,
+              body: draft.checklist !== undefined ? undefined : draft.body,
+              checklist: draft.checklist !== undefined ? draft.checklist : undefined,
               color: draft.color,
               pinned: draft.pinned,
               label: draft.label,
@@ -272,7 +275,8 @@ export default function App() {
         const created: NoteItem = {
           id: makeNoteId(),
           title: draft.title,
-          body: draft.body,
+          body: draft.checklist !== undefined ? undefined : draft.body,
+          checklist: draft.checklist !== undefined ? draft.checklist : undefined,
           color: draft.color,
           pinned: draft.pinned,
           archived: false,
@@ -285,6 +289,40 @@ export default function App() {
       }
     },
     [syncUserNote],
+  );
+
+  const handleQuickAddSave = useCallback(() => {
+    const trimmedTitle = quickTitle.trim();
+    const trimmedBody = quickBody.trim();
+    if (trimmedTitle || trimmedBody) {
+      handleSaveNote({
+        title: trimmedTitle,
+        body: trimmedBody,
+        color: '#202124',
+        pinned: false,
+        label: '',
+      });
+      showToast('Note added');
+    }
+    setQuickTitle('');
+    setQuickBody('');
+    setQuickExpanded(false);
+  }, [handleSaveNote, quickBody, quickTitle, showToast]);
+
+  const handleRestoreNote = useCallback(
+    (noteId: string) => {
+      let updated: NoteItem | null = null;
+      setNotes((prev) =>
+        prev.map((n) => {
+          if (n.id !== noteId) return n;
+          updated = { ...n, trashed: false, archived: false };
+          return updated;
+        }),
+      );
+      if (updated) void syncUserNote(updated);
+      showToast('Note restored');
+    },
+    [showToast, syncUserNote],
   );
 
   const handleDeleteNote = useCallback(
@@ -313,22 +351,16 @@ export default function App() {
           }),
         );
         if (updated) void syncUserNote(updated);
-        showToast('Note moved to Trash');
+        showToast('Note moved to Trash', noteId);
       }
     },
     [currentNav, showToast, syncUserNote, user],
   );
 
   const handleArchiveNote = useCallback(
-    (draft: {
-      id?: string;
-      title: string;
-      body: string;
-      color: string;
-      pinned: boolean;
-      label: string;
-    }) => {
-      if (!draft.id && !draft.title.trim() && !draft.body.trim()) {
+    (draft: NoteDraft) => {
+      const hasChecklist = Boolean(draft.checklist && draft.checklist.length > 0);
+      if (!draft.id && !draft.title.trim() && !draft.body.trim() && !hasChecklist) {
         showToast('Note archived');
         return;
       }
@@ -340,7 +372,8 @@ export default function App() {
             updated = {
               ...n,
               title: draft.title,
-              body: n.checklist ? n.body : draft.body,
+              body: draft.checklist !== undefined ? undefined : draft.body,
+              checklist: draft.checklist !== undefined ? draft.checklist : undefined,
               color: draft.color,
               label: draft.label,
               archived: true,
@@ -355,7 +388,8 @@ export default function App() {
         const archived: NoteItem = {
           id: makeNoteId(),
           title: draft.title,
-          body: draft.body,
+          body: draft.checklist !== undefined ? undefined : draft.body,
+          checklist: draft.checklist !== undefined ? draft.checklist : undefined,
           color: draft.color,
           label: draft.label,
           pinned: false,
@@ -371,11 +405,15 @@ export default function App() {
   );
 
   const handleCopyNote = useCallback(
-    (draft: { title: string; body: string; color: string; label: string }) => {
+    (draft: Omit<NoteDraft, 'id' | 'pinned'>) => {
       const copy: NoteItem = {
         id: makeNoteId(),
         title: draft.title,
-        body: draft.body,
+        body: draft.checklist !== undefined ? undefined : draft.body,
+        checklist:
+          draft.checklist !== undefined
+            ? draft.checklist.map((i) => ({ ...i }))
+            : undefined,
         color: draft.color,
         label: draft.label,
         pinned: false,
@@ -391,17 +429,20 @@ export default function App() {
 
   const handleToggleChecklistItem = useCallback(
     (noteId: string, itemIdx: number) => {
+      let updated: NoteItem | null = null;
       setNotes((prev) =>
         prev.map((n) => {
           if (n.id !== noteId || !n.checklist) return n;
           const next = n.checklist.map((item, idx) =>
             idx === itemIdx ? { ...item, done: !item.done } : item,
           );
-          return { ...n, checklist: next };
+          updated = { ...n, checklist: next };
+          return updated;
         }),
       );
+      if (updated) void syncUserNote(updated);
     },
-    [],
+    [syncUserNote],
   );
 
   const writeEncryptedToChannel = useCallback(
@@ -659,6 +700,61 @@ export default function App() {
       </div>
 
       <main className="flex flex-1 flex-col pt-1">
+        {currentNav === 'notes' && (
+          <div className="mx-auto w-full max-w-[600px] px-3 pt-2 pb-1">
+            {quickExpanded ? (
+              <div className="rounded-xl border border-[#5f6368]/60 bg-[#28292c] px-4 py-3 shadow-md">
+                <input
+                  type="text"
+                  value={quickTitle}
+                  maxLength={NOTE_LIMITS.TITLE_MAX}
+                  onChange={(e) => setQuickTitle(e.target.value)}
+                  placeholder="Title"
+                  autoComplete="off"
+                  className="font-display mb-2 w-full bg-transparent text-[15px] font-medium text-[#e8eaed] placeholder-[#9aa0a6] outline-none"
+                />
+                <textarea
+                  value={quickBody}
+                  maxLength={NOTE_LIMITS.BODY_MAX}
+                  onChange={(e) => setQuickBody(e.target.value)}
+                  placeholder="Take a note..."
+                  rows={2}
+                  autoFocus
+                  className="w-full resize-none bg-transparent text-[14px] leading-relaxed text-[#e8eaed] placeholder-[#9aa0a6] outline-none"
+                />
+                <div className="mt-2 flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuickTitle('');
+                      setQuickBody('');
+                      setQuickExpanded(false);
+                    }}
+                    className="rounded-full px-3.5 py-1.5 text-xs font-medium text-[#9aa0a6] transition hover:bg-white/8 hover:text-[#e8eaed]"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleQuickAddSave}
+                    className="rounded-full bg-[#8ab4f8] px-4 py-1.5 text-xs font-medium text-[#202124] transition hover:opacity-90"
+                  >
+                    Add note
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setQuickExpanded(true)}
+                className="flex h-11 w-full items-center rounded-xl border border-[#5f6368]/45 bg-[#28292c] px-4 text-left text-[14px] text-[#9aa0a6] transition hover:border-[#5f6368]/80 hover:text-[#d2d5d9]"
+              >
+                Take a note...
+              </button>
+            )}
+          </div>
+        )}
+
         {visibleNotes.length === 0 ? (
           <div className="flex flex-1 flex-col items-center justify-center px-6 py-20 text-center text-[#9aa0a6]">
             <EmptyIcon className="mb-4 h-20 w-20 opacity-35" strokeWidth={1.3} />
@@ -678,6 +774,7 @@ export default function App() {
                       note={note}
                       onOpen={openEditor}
                       onToggleChecklistItem={handleToggleChecklistItem}
+                      onDelete={handleDeleteNote}
                     />
                   ))}
                 </div>
@@ -698,6 +795,7 @@ export default function App() {
                       note={note}
                       onOpen={openEditor}
                       onToggleChecklistItem={handleToggleChecklistItem}
+                      onDelete={handleDeleteNote}
                     />
                   ))}
                 </div>
@@ -713,6 +811,7 @@ export default function App() {
                   note={note}
                   onOpen={openEditor}
                   onToggleChecklistItem={handleToggleChecklistItem}
+                  onDelete={handleDeleteNote}
                 />
               ))}
             </div>
@@ -783,6 +882,7 @@ export default function App() {
         onClose={() => setEditorOpen(false)}
         onSave={handleSaveNote}
         onDelete={handleDeleteNote}
+        onRestore={handleRestoreNote}
         onCopy={handleCopyNote}
         onArchive={handleArchiveNote}
         onShare={handleShareNote}
@@ -856,12 +956,25 @@ export default function App() {
 
       <OfflineIndicator />
 
-      {toastMsg && (
+      {toast && (
         <div
           role="status"
-          className="fixed bottom-[74px] left-1/2 z-[95] -translate-x-1/2 rounded-lg bg-[#e8eaed] px-4.5 py-2.5 text-[13.5px] font-medium text-[#202124] shadow-xl"
+          className="fixed bottom-[74px] left-1/2 z-[95] flex -translate-x-1/2 items-center gap-3 whitespace-nowrap rounded-lg bg-[#e8eaed] px-4.5 py-2.5 text-[13.5px] font-medium text-[#202124] shadow-xl"
         >
-          {toastMsg}
+          <span>{toast.msg}</span>
+          {toast.undoId && (
+            <button
+              type="button"
+              onClick={() => {
+                const id = toast.undoId!;
+                setToast(null);
+                handleRestoreNote(id);
+              }}
+              className="rounded px-1.5 py-0.5 text-[13px] font-semibold text-[#1a73e8] hover:bg-black/10"
+            >
+              Undo
+            </button>
+          )}
         </div>
       )}
     </div>

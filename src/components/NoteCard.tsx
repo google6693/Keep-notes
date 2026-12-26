@@ -1,17 +1,19 @@
 import React from 'react';
-import { CheckSquare, Pin, Square } from 'lucide-react';
+import { CheckSquare, Pin, Square, Trash2 } from 'lucide-react';
 import type { NoteItem } from '../data/notes';
 
 interface NoteCardProps {
   note: NoteItem;
   onOpen: (note: NoteItem) => void;
   onToggleChecklistItem?: (noteId: string, itemIndex: number) => void;
+  onDelete?: (noteId: string) => void;
 }
 
 export const NoteCard: React.FC<NoteCardProps> = ({
   note,
   onOpen,
   onToggleChecklistItem,
+  onDelete,
 }) => {
   const isDefaultColor = !note.color || note.color === '#202124';
 
@@ -83,9 +85,28 @@ export const NoteCard: React.FC<NoteCardProps> = ({
         </p>
       ) : null}
 
-      {note.label && (
-        <div className="mt-2.5 text-[11px] font-medium text-[#9aa0a6]">
-          {note.label}
+      {(note.label || onDelete) && (
+        <div className="mt-2.5 flex items-center justify-between gap-2">
+          {note.label ? (
+            <span className="truncate text-[11px] font-medium text-[#9aa0a6]">
+              {note.label}
+            </span>
+          ) : (
+            <span />
+          )}
+          {onDelete && (
+            <button
+              type="button"
+              aria-label={note.trashed ? 'Delete note forever' : 'Delete note'}
+              onClick={(e) => {
+                e.stopPropagation();
+                onDelete(note.id);
+              }}
+              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[#9aa0a6]/75 transition hover:bg-black/25 hover:text-[#f28b82]"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
       )}
     </div>
