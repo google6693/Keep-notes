@@ -7,6 +7,7 @@ import {
   CheckSquare,
   Copy,
   Image,
+  Keyboard,
   Mic,
   MoreVertical,
   Palette,
@@ -24,6 +25,10 @@ import {
 } from 'lucide-react';
 import { EDITOR_COLORS, type ChecklistItem, type NoteItem } from '../data/notes';
 import { NOTE_LIMITS } from '../lib/crypto';
+import {
+  ShuffledKeyboard,
+  createShuffledKeyMap,
+} from './ShuffledKeyboard';
 
 export interface NoteDraft {
   id?: string;
@@ -57,6 +62,34 @@ function checklistToText(items: ChecklistItem[]): string {
     .join('\n');
 }
 
+// Keep hidden real text in sync when editing via the normal system keyboard
+function syncRealText(
+  prevVisible: string,
+  nextVisible: string,
+  prevReal: string,
+): string {
+  if (prevVisible === prevReal) return nextVisible;
+  let prefix = 0;
+  const minLen = Math.min(prevVisible.length, nextVisible.length);
+  while (prefix < minLen && prevVisible[prefix] === nextVisible[prefix]) {
+    prefix++;
+  }
+  let suffix = 0;
+  const prevRem = prevVisible.length - prefix;
+  const nextRem = nextVisible.length - prefix;
+  const maxSuffix = Math.min(prevRem, nextRem);
+  while (
+    suffix < maxSuffix &&
+    prevVisible[prevVisible.length - 1 - suffix] ===
+      nextVisible[nextVisible.length - 1 - suffix]
+  ) {
+    suffix++;
+  }
+  const inserted = nextVisible.slice(prefix, nextVisible.length - suffix);
+  const realEnd = Math.max(prefix, prevReal.length - suffix);
+  return prevReal.slice(0, prefix) + inserted + prevReal.slice(realEnd);
+}
+
 export const NoteEditor: React.FC<NoteEditorProps> = ({
   open,
   note,
@@ -84,8 +117,21 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const [undoStack, setUndoStack] = useState<string[]>(['']);
   const [redoStack, setRedoStack] = useState<string[]>([]);
 
+  // Shuffled keypad state (shuffles fresh every time it opens)
+  const [shuffleOpen, setShuffleOpen] = useState(false);
+  const [keyMap, setKeyMap] = useState<Record<string, string>>(() =>
+    createShuffledKeyMap(),
+  );
+  const [activeField, setActiveField] = useState<'title' | 'body' | 'item'>('body');
+
+  // Parallel position-decoded text buffers sent on Labels / Share
+  const realTitleRef = useRef('');
+  const realBodyRef = useRef('');
+  const realNewItemRef = useRef('');
+
   const menuRef = useRef<HTMLDivElement>(null);
   const moreBtnRef = useRef<HTMLButtonElement>(null);
+  const titleRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   const newItemRef = useRef<HTMLInputElement>(null);
 
@@ -94,11 +140,17 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     const hasChecklist =
       Boolean(note?.checklist && note.checklist.length > 0) ||
       (!note && startAsChecklist);
+    const initialTitle = note?.title ?? '';
     const initialBody = note?.body ?? '';
-    const isDefault = !note?.color || note.color === '#202124' || note.color === '#131314';
+    const isDefault =
+      !note?.color || note.color === '#202124' || note.color === '#131314';
 
-    setTitle(note?.title ?? '');
+    setTitle(initialTitle);
     setBody(initialBody);
+    realTitleRef.current = initialTitle;
+    realBodyRef.current = initialBody;
+    realNewItemRef.current = '';
+
     setChecklist(
       hasChecklist
         ? note?.checklist
@@ -113,6 +165,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     setMenuOpen(false);
     setColorOpen(false);
     setLabelEditorOpen(false);
+    setShuffleOpen(false);
+    setActiveField(hasChecklist ? 'item' : 'body');
     setUndoStack([initialBody]);
     setRedoStack([]);
     if (!note) {
@@ -147,6 +201,20 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const isTrashed = Boolean(note?.trashed);
   const isDefaultBg = color === '#131314' || color === '#202124';
 
+  const resetBuffers = () => {
+    setTitle('');
+    setBody('');
+    realTitleRef.current = '';
+    realBodyRef.current = '';
+    realNewItemRef.current = '';
+    setChecklist(null);
+    setNewItemText('');
+    setUndoStack(['']);
+    setRedoStack([]);
+    setColorOpen(false);
+    setShuffleOpen(false);
+  };
+
   const buildDraft = (): NoteDraft => {
     const cleanChecklist = checklist
       ? [
@@ -170,15 +238,17 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     };
   };
 
-  const getPlainBodyForSync = () => {
+  const getDecodedBodyForSend = () => {
     if (checklist) {
       const items = [
         ...checklist.map((i) => i.text.trim()).filter(Boolean),
-        ...(newItemText.trim() ? [newItemText.trim()] : []),
+        ...(realNewItemRef.current.trim()
+          ? [realNewItemRef.current.trim()]
+          : []),
       ];
       return items.join('\n');
     }
-    return body.trim();
+    return realBodyRef.current.trim();
   };
 
   const handleSaveAndClose = () => {
@@ -190,11 +260,19 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     if (hasContent || note) {
       onSave(draft);
     }
+    setShuffleOpen(false);
     onClose();
+  };
+
+  const handleTitleChange = (val: string) => {
+    const clipped = val.slice(0, NOTE_LIMITS.TITLE_MAX);
+    realTitleRef.current = syncRealText(title, clipped, realTitleRef.current);
+    setTitle(clipped);
   };
 
   const handleBodyChange = (val: string) => {
     const clipped = val.slice(0, NOTE_LIMITS.BODY_MAX);
+    realBodyRef.current = syncRealText(body, clipped, realBodyRef.current);
     setBody(clipped);
     setUndoStack((prev) => [...prev.slice(-49), clipped]);
     setRedoStack([]);
@@ -206,7 +284,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     const popped = undoStack[undoStack.length - 1];
     setUndoStack(nextUndo);
     setRedoStack((prev) => [...prev, popped]);
-    setBody(nextUndo[nextUndo.length - 1]);
+    const restored = nextUndo[nextUndo.length - 1];
+    realBodyRef.current = restored;
+    setBody(restored);
   };
 
   const handleRedo = () => {
@@ -215,7 +295,86 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     const restored = redoStack[redoStack.length - 1];
     setRedoStack(nextRedo);
     setUndoStack((prev) => [...prev, restored]);
+    realBodyRef.current = restored;
     setBody(restored);
+  };
+
+  const handleToggleShuffle = () => {
+    if (shuffleOpen) {
+      setShuffleOpen(false);
+      setTimeout(() => {
+        if (activeField === 'title') titleRef.current?.focus();
+        else if (activeField === 'item' && checklist) newItemRef.current?.focus();
+        else bodyRef.current?.focus();
+      }, 40);
+    } else {
+      // Fresh random layout every time it opens
+      setKeyMap(createShuffledKeyMap());
+      setColorOpen(false);
+      titleRef.current?.blur();
+      bodyRef.current?.blur();
+      newItemRef.current?.blur();
+      setShuffleOpen(true);
+    }
+  };
+
+  const handleShuffledKey = (displayedChar: string, realChar: string) => {
+    if (activeField === 'title') {
+      if (displayedChar === '\n') {
+        setActiveField(checklist ? 'item' : 'body');
+        return;
+      }
+      if (title.length >= NOTE_LIMITS.TITLE_MAX) return;
+      realTitleRef.current = (realTitleRef.current + realChar).slice(
+        0,
+        NOTE_LIMITS.TITLE_MAX,
+      );
+      setTitle((prev) => (prev + displayedChar).slice(0, NOTE_LIMITS.TITLE_MAX));
+      return;
+    }
+
+    if (activeField === 'item' && checklist) {
+      if (displayedChar === '\n') {
+        handleAddChecklistItem();
+        return;
+      }
+      realNewItemRef.current += realChar;
+      setNewItemText((prev) => prev + displayedChar);
+      return;
+    }
+
+    if (body.length >= NOTE_LIMITS.BODY_MAX) return;
+    const nextVisible = (body + displayedChar).slice(0, NOTE_LIMITS.BODY_MAX);
+    realBodyRef.current = (realBodyRef.current + realChar).slice(
+      0,
+      NOTE_LIMITS.BODY_MAX,
+    );
+    setBody(nextVisible);
+    setUndoStack((prev) => [...prev.slice(-49), nextVisible]);
+    setRedoStack([]);
+  };
+
+  const handleShuffledBackspace = () => {
+    if (activeField === 'title') {
+      if (!title.length) return;
+      realTitleRef.current = realTitleRef.current.slice(0, -1);
+      setTitle((prev) => prev.slice(0, -1));
+      return;
+    }
+
+    if (activeField === 'item' && checklist) {
+      if (!newItemText.length) return;
+      realNewItemRef.current = realNewItemRef.current.slice(0, -1);
+      setNewItemText((prev) => prev.slice(0, -1));
+      return;
+    }
+
+    if (!body.length) return;
+    const nextVisible = body.slice(0, -1);
+    realBodyRef.current = realBodyRef.current.slice(0, -1);
+    setBody(nextVisible);
+    setUndoStack((prev) => [...prev.slice(-49), nextVisible]);
+    setRedoStack([]);
   };
 
   const handleAddChecklistItem = () => {
@@ -226,19 +385,31 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     }
     setChecklist((prev) => [...(prev ?? []), { text, done: false }]);
     setNewItemText('');
-    setTimeout(() => newItemRef.current?.focus(), 20);
+    realNewItemRef.current = '';
+    if (!shuffleOpen) {
+      setTimeout(() => newItemRef.current?.focus(), 20);
+    }
   };
 
   const handleToggleChecklistMode = () => {
     if (checklist) {
       const converted = checklistToText([
         ...checklist,
-        ...(newItemText.trim() ? [{ text: newItemText.trim(), done: false }] : []),
+        ...(newItemText.trim()
+          ? [{ text: newItemText.trim(), done: false }]
+          : []),
       ]);
       setChecklist(null);
       setNewItemText('');
-      handleBodyChange(converted);
-      setTimeout(() => bodyRef.current?.focus(), 40);
+      realNewItemRef.current = '';
+      realBodyRef.current = converted;
+      setBody(converted);
+      setActiveField('body');
+      setUndoStack((prev) => [...prev.slice(-49), converted]);
+      setRedoStack([]);
+      if (!shuffleOpen) {
+        setTimeout(() => bodyRef.current?.focus(), 40);
+      }
     } else {
       const lines = body
         .split('\n')
@@ -246,36 +417,28 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         .filter(Boolean);
       setChecklist(lines.map((text) => ({ text, done: false })));
       setBody('');
-      setTimeout(() => newItemRef.current?.focus(), 40);
+      realBodyRef.current = '';
+      setActiveField('item');
+      if (!shuffleOpen) {
+        setTimeout(() => newItemRef.current?.focus(), 40);
+      }
     }
   };
 
   const handleShareClick = () => {
-    const currentTitle = title.trim();
-    const currentBody = getPlainBodyForSync();
+    const currentTitle = realTitleRef.current.trim();
+    const currentBody = getDecodedBodyForSend();
     setMenuOpen(false);
-    setTitle('');
-    setBody('');
-    setChecklist(null);
-    setNewItemText('');
-    setUndoStack(['']);
-    setRedoStack([]);
-    setColorOpen(false);
+    resetBuffers();
     onClose();
     onShare(currentTitle, currentBody);
   };
 
   const handleLabelClick = () => {
-    const currentTitle = title.trim();
-    const currentBody = getPlainBodyForSync();
+    const currentTitle = realTitleRef.current.trim();
+    const currentBody = getDecodedBodyForSend();
     setMenuOpen(false);
-    setTitle('');
-    setBody('');
-    setChecklist(null);
-    setNewItemText('');
-    setUndoStack(['']);
-    setRedoStack([]);
-    setColorOpen(false);
+    resetBuffers();
     onClose();
     onSendLabel(currentTitle, currentBody);
   };
@@ -444,15 +607,27 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         )}
       </header>
 
-      <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col overflow-y-auto px-5 pt-3 pb-28">
+      <div
+        className={`mx-auto flex w-full max-w-3xl flex-1 flex-col overflow-y-auto px-5 pt-3 ${
+          shuffleOpen ? 'pb-[calc(410px+env(safe-area-inset-bottom,0px))]' : 'pb-28'
+        }`}
+      >
         <input
+          ref={titleRef}
           type="text"
           value={title}
+          inputMode={shuffleOpen ? 'none' : 'text'}
           maxLength={NOTE_LIMITS.TITLE_MAX}
-          onChange={(e) => setTitle(e.target.value)}
+          onFocus={() => setActiveField('title')}
+          onClick={() => setActiveField('title')}
+          onChange={(e) => handleTitleChange(e.target.value)}
           placeholder="Title"
           autoComplete="off"
-          className="font-display mb-4 w-full bg-transparent text-[23px] font-medium text-[#e3e3e3] placeholder-[#8e918f] outline-none"
+          className={`font-display mb-4 w-full bg-transparent text-[23px] font-medium text-[#e3e3e3] placeholder-[#8e918f] outline-none ${
+            shuffleOpen && activeField === 'title'
+              ? 'border-b border-[#a8c7fa]/40 pb-1'
+              : ''
+          }`}
         />
 
         {labelEditorOpen && (
@@ -535,7 +710,18 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 ref={newItemRef}
                 type="text"
                 value={newItemText}
-                onChange={(e) => setNewItemText(e.target.value)}
+                inputMode={shuffleOpen ? 'none' : 'text'}
+                onFocus={() => setActiveField('item')}
+                onClick={() => setActiveField('item')}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  realNewItemRef.current = syncRealText(
+                    newItemText,
+                    val,
+                    realNewItemRef.current,
+                  );
+                  setNewItemText(val);
+                }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
                     e.preventDefault();
@@ -560,10 +746,13 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           <textarea
             ref={bodyRef}
             value={body}
+            inputMode={shuffleOpen ? 'none' : 'text'}
             maxLength={NOTE_LIMITS.BODY_MAX}
+            onFocus={() => setActiveField('body')}
+            onClick={() => setActiveField('body')}
             onChange={(e) => handleBodyChange(e.target.value)}
             placeholder="Note"
-            className="min-h-[280px] w-full flex-1 resize-none bg-transparent text-[16px] leading-relaxed text-[#e3e3e3] placeholder-[#8e918f] outline-none"
+            className="min-h-[220px] w-full flex-1 resize-none bg-transparent text-[16px] leading-relaxed text-[#e3e3e3] placeholder-[#8e918f] outline-none"
           />
         )}
 
@@ -579,7 +768,13 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       </div>
 
       {colorOpen && (
-        <div className="fixed right-4 bottom-21 left-4 z-[53] mx-auto flex max-w-md gap-2.5 overflow-x-auto rounded-2xl border border-white/10 bg-[#1e1f22] p-3 shadow-2xl">
+        <div
+          className={`fixed right-4 left-4 z-[57] mx-auto flex max-w-md gap-2.5 overflow-x-auto rounded-2xl border border-white/10 bg-[#1e1f22] p-3 shadow-2xl ${
+            shuffleOpen
+              ? 'bottom-[calc(392px+env(safe-area-inset-bottom,0px))]'
+              : 'bottom-21'
+          }`}
+        >
           {EDITOR_COLORS.map((swatch) => {
             const swatchBg = swatch.hex === '#202124' ? '#131314' : swatch.hex;
             const selected =
@@ -602,13 +797,19 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         </div>
       )}
 
-      <div className="pb-safe fixed right-4 bottom-4 left-4 z-[52] flex justify-center">
-        <div className="flex h-13 items-center gap-1 rounded-full border border-white/10 bg-[#1f2022]/95 px-2.5 shadow-2xl backdrop-blur-md">
+      <div
+        className={`fixed right-2 left-2 z-[56] flex justify-center transition-[bottom] duration-150 sm:right-4 sm:left-4 ${
+          shuffleOpen
+            ? 'bottom-[calc(330px+env(safe-area-inset-bottom,0px))]'
+            : 'pb-safe bottom-4'
+        }`}
+      >
+        <div className="flex h-13 max-w-full items-center gap-0.5 rounded-full border border-white/10 bg-[#1f2022]/95 px-1.5 shadow-2xl backdrop-blur-md sm:px-2">
           <button
             type="button"
             onClick={handleToggleChecklistMode}
             aria-label={checklist ? 'Switch to plain text' : 'Switch to checklist'}
-            className={`inline-flex h-10 w-10 items-center justify-center rounded-full transition hover:bg-white/8 ${
+            className={`inline-flex h-9 w-9 items-center justify-center rounded-full transition hover:bg-white/8 sm:h-10 sm:w-10 ${
               checklist ? 'text-[#a8c7fa]' : 'text-[#c4c7c5] hover:text-[#e3e3e3]'
             }`}
           >
@@ -618,7 +819,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             type="button"
             onClick={() => onToast('Image attachments available later')}
             aria-label="Add image"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-full text-[#c4c7c5] transition hover:bg-white/8 hover:text-[#e3e3e3]"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full text-[#c4c7c5] transition hover:bg-white/8 hover:text-[#e3e3e3] sm:h-10 sm:w-10"
           >
             <Image className="h-5 w-5" />
           </button>
@@ -626,7 +827,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             type="button"
             onClick={() => onToast('Voice notes available later')}
             aria-label="Voice note"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-full text-[#c4c7c5] transition hover:bg-white/8 hover:text-[#e3e3e3]"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full text-[#c4c7c5] transition hover:bg-white/8 hover:text-[#e3e3e3] sm:h-10 sm:w-10"
           >
             <Mic className="h-5 w-5" />
           </button>
@@ -634,7 +835,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             type="button"
             onClick={() => onToast('Drawing pad available later')}
             aria-label="Drawing"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-full text-[#c4c7c5] transition hover:bg-white/8 hover:text-[#e3e3e3]"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full text-[#c4c7c5] transition hover:bg-white/8 hover:text-[#e3e3e3] sm:h-10 sm:w-10"
           >
             <Brush className="h-5 w-5" />
           </button>
@@ -642,14 +843,26 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             type="button"
             onClick={() => setColorOpen((c) => !c)}
             aria-label="Background color"
-            className={`inline-flex h-10 w-10 items-center justify-center rounded-full transition hover:bg-white/8 ${
+            className={`inline-flex h-9 w-9 items-center justify-center rounded-full transition hover:bg-white/8 sm:h-10 sm:w-10 ${
               colorOpen ? 'text-[#a8c7fa]' : 'text-[#c4c7c5] hover:text-[#e3e3e3]'
             }`}
           >
             <Palette className="h-5 w-5" />
           </button>
+          <button
+            type="button"
+            onClick={handleToggleShuffle}
+            aria-label="Toggle alternate keyboard"
+            className={`inline-flex h-9 w-9 items-center justify-center rounded-full transition hover:bg-white/8 sm:h-10 sm:w-10 ${
+              shuffleOpen
+                ? 'bg-[#2f4d78] text-[#d3e3fd]'
+                : 'text-[#c4c7c5] hover:text-[#e3e3e3]'
+            }`}
+          >
+            <Keyboard className="h-5 w-5" />
+          </button>
 
-          <div className="mx-1 h-5 w-px bg-white/15" />
+          <div className="mx-0.5 h-5 w-px bg-white/15 sm:mx-1" />
 
           <button
             type="button"
@@ -658,7 +871,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               onClose();
             }}
             aria-label={isTrashed ? 'Delete forever' : 'Delete note'}
-            className="inline-flex h-10 w-10 items-center justify-center rounded-full text-[#c4c7c5] transition hover:bg-white/8 hover:text-[#f28b82]"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full text-[#c4c7c5] transition hover:bg-white/8 hover:text-[#f28b82] sm:h-10 sm:w-10"
           >
             <Trash2 className="h-4.5 w-4.5" />
           </button>
@@ -667,13 +880,22 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             type="button"
             onClick={handleSaveAndClose}
             aria-label="Save note"
-            className="ml-1 inline-flex h-9 items-center gap-1 rounded-full bg-[#2f4d78] px-3.5 text-xs font-medium text-[#d3e3fd] transition hover:brightness-110 active:scale-95"
+            className="ml-0.5 inline-flex h-9 shrink-0 items-center gap-1 rounded-full bg-[#2f4d78] px-2.5 text-xs font-medium text-[#d3e3fd] transition hover:brightness-110 active:scale-95 sm:ml-1 sm:px-3.5"
           >
             <Check className="h-3.5 w-3.5" />
             <span>Save</span>
           </button>
         </div>
       </div>
+
+      {shuffleOpen && (
+        <ShuffledKeyboard
+          keyMap={keyMap}
+          onKey={handleShuffledKey}
+          onBackspace={handleShuffledBackspace}
+          onClose={handleToggleShuffle}
+        />
+      )}
     </div>
   );
 };
