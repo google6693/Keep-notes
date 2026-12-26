@@ -83,13 +83,13 @@ export const SearchView: React.FC<SearchViewProps> = ({
     : [];
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-[#202124]">
-      <header className="flex h-14 items-center gap-1.5 border-b border-white/10 px-2">
+    <div className="fixed inset-0 z-50 flex flex-col bg-[#131314]">
+      <header className="flex h-16 items-center gap-1.5 border-b border-white/8 px-2">
         <button
           type="button"
           onClick={onClose}
           aria-label="Back"
-          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#9aa0a6] transition hover:bg-white/8 hover:text-[#e8eaed]"
+          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#c4c7c5] transition hover:bg-white/8 hover:text-[#e3e3e3]"
         >
           <ArrowLeft className="h-5 w-5" />
         </button>
@@ -100,14 +100,14 @@ export const SearchView: React.FC<SearchViewProps> = ({
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search your notes"
           autoComplete="off"
-          className="w-full flex-1 bg-transparent text-base text-[#e8eaed] placeholder-[#9aa0a6] outline-none"
+          className="w-full flex-1 bg-transparent text-base text-[#e3e3e3] placeholder-[#9aa0a6] outline-none"
         />
         {query && (
           <button
             type="button"
             onClick={() => setQuery('')}
             aria-label="Clear search"
-            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#9aa0a6] transition hover:bg-white/8 hover:text-[#e8eaed]"
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#c4c7c5] transition hover:bg-white/8 hover:text-[#e3e3e3]"
           >
             <X className="h-5 w-5" />
           </button>
@@ -126,9 +126,9 @@ export const SearchView: React.FC<SearchViewProps> = ({
                   key={label}
                   type="button"
                   onClick={() => setQuery(label)}
-                  className="flex flex-col items-center justify-center gap-2.5 rounded-xl bg-[#28292c] px-2 py-5 text-[13px] text-[#e8eaed] transition hover:bg-[#323438] active:bg-[#35373b]"
+                  className="flex flex-col items-center justify-center gap-2.5 rounded-2xl bg-[#1e1f22] px-2 py-5 text-[13px] text-[#e3e3e3] transition hover:bg-[#282a2c]"
                 >
-                  <Icon className="h-6 w-6 text-[#8ab4f8]" />
+                  <Icon className="h-6 w-6 text-[#a8c7fa]" />
                   <span>{label}</span>
                 </button>
               ))}
@@ -139,7 +139,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
               <button
                 type="button"
                 onClick={() => setThingsExpanded((prev) => !prev)}
-                className="rounded-md px-2 py-1 text-[13px] font-medium text-[#8ab4f8] transition hover:bg-[#8ab4f8]/10"
+                className="rounded-md px-2 py-1 text-[13px] font-medium text-[#a8c7fa] transition hover:bg-[#a8c7fa]/10"
               >
                 {thingsExpanded ? 'Less' : 'More'}
               </button>
@@ -150,9 +150,9 @@ export const SearchView: React.FC<SearchViewProps> = ({
                   key={label}
                   type="button"
                   onClick={() => setQuery(label)}
-                  className="flex flex-col items-center justify-center gap-2.5 rounded-xl bg-[#28292c] px-2 py-5 text-[13px] text-[#e8eaed] transition hover:bg-[#323438] active:bg-[#35373b]"
+                  className="flex flex-col items-center justify-center gap-2.5 rounded-2xl bg-[#1e1f22] px-2 py-5 text-[13px] text-[#e3e3e3] transition hover:bg-[#282a2c]"
                 >
-                  <Icon className="h-6 w-6 text-[#8ab4f8]" />
+                  <Icon className="h-6 w-6 text-[#a8c7fa]" />
                   <span>{label}</span>
                 </button>
               ))}
@@ -162,9 +162,9 @@ export const SearchView: React.FC<SearchViewProps> = ({
                   <button
                     type="button"
                     onClick={onOpenTravelTicket}
-                    className="flex flex-col items-center justify-center gap-2.5 rounded-xl bg-[#28292c] px-2 py-5 text-[13px] text-[#e8eaed] transition hover:bg-[#323438] active:bg-[#35373b]"
+                    className="flex flex-col items-center justify-center gap-2.5 rounded-2xl bg-[#1e1f22] px-2 py-5 text-[13px] text-[#e3e3e3] transition hover:bg-[#282a2c]"
                   >
-                    <Plane className="h-6 w-6 text-[#8ab4f8]" />
+                    <Plane className="h-6 w-6 text-[#a8c7fa]" />
                     <span>Travel</span>
                   </button>
                   {EXTRA_THING_TILES.map(({ label, icon: Icon }) => (
@@ -172,9 +172,9 @@ export const SearchView: React.FC<SearchViewProps> = ({
                       key={label}
                       type="button"
                       onClick={() => setQuery(label)}
-                      className="flex flex-col items-center justify-center gap-2.5 rounded-xl bg-[#28292c] px-2 py-5 text-[13px] text-[#e8eaed] transition hover:bg-[#323438] active:bg-[#35373b]"
+                      className="flex flex-col items-center justify-center gap-2.5 rounded-2xl bg-[#1e1f22] px-2 py-5 text-[13px] text-[#e3e3e3] transition hover:bg-[#282a2c]"
                     >
-                      <Icon className="h-6 w-6 text-[#8ab4f8]" />
+                      <Icon className="h-6 w-6 text-[#a8c7fa]" />
                       <span>{label}</span>
                     </button>
                   ))}

@@ -2,15 +2,16 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Archive,
   ArrowLeft,
-  BellPlus,
+  Brush,
   Check,
   CheckSquare,
   Copy,
+  Image,
+  Mic,
   MoreVertical,
   Palette,
   Pin,
   Plus,
-  PlusSquare,
   Redo2,
   RotateCcw,
   Share2,
@@ -37,6 +38,7 @@ export interface NoteDraft {
 interface NoteEditorProps {
   open: boolean;
   note: NoteItem | null;
+  startAsChecklist?: boolean;
   onClose: () => void;
   onSave: (draft: NoteDraft) => void;
   onDelete: (noteId?: string) => void;
@@ -58,6 +60,7 @@ function checklistToText(items: ChecklistItem[]): string {
 export const NoteEditor: React.FC<NoteEditorProps> = ({
   open,
   note,
+  startAsChecklist = false,
   onClose,
   onSave,
   onDelete,
@@ -72,7 +75,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const [body, setBody] = useState('');
   const [checklist, setChecklist] = useState<ChecklistItem[] | null>(null);
   const [newItemText, setNewItemText] = useState('');
-  const [color, setColor] = useState('#202124');
+  const [color, setColor] = useState('#131314');
   const [pinned, setPinned] = useState(false);
   const [label, setLabel] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
@@ -88,13 +91,23 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
   useEffect(() => {
     if (!open) return;
-    const hasChecklist = Boolean(note?.checklist && note.checklist.length > 0);
+    const hasChecklist =
+      Boolean(note?.checklist && note.checklist.length > 0) ||
+      (!note && startAsChecklist);
     const initialBody = note?.body ?? '';
+    const isDefault = !note?.color || note.color === '#202124' || note.color === '#131314';
+
     setTitle(note?.title ?? '');
     setBody(initialBody);
-    setChecklist(hasChecklist ? note!.checklist!.map((i) => ({ ...i })) : null);
+    setChecklist(
+      hasChecklist
+        ? note?.checklist
+          ? note.checklist.map((i) => ({ ...i }))
+          : []
+        : null,
+    );
     setNewItemText('');
-    setColor(note?.color ?? '#202124');
+    setColor(isDefault ? '#131314' : note!.color);
     setPinned(note?.pinned ?? false);
     setLabel(note?.label ?? '');
     setMenuOpen(false);
@@ -103,9 +116,15 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     setUndoStack([initialBody]);
     setRedoStack([]);
     if (!note) {
-      setTimeout(() => bodyRef.current?.focus(), 60);
+      setTimeout(() => {
+        if (startAsChecklist) {
+          newItemRef.current?.focus();
+        } else {
+          bodyRef.current?.focus();
+        }
+      }, 60);
     }
-  }, [open, note]);
+  }, [open, note, startAsChecklist]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -126,6 +145,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   if (!open) return null;
 
   const isTrashed = Boolean(note?.trashed);
+  const isDefaultBg = color === '#131314' || color === '#202124';
 
   const buildDraft = (): NoteDraft => {
     const cleanChecklist = checklist
@@ -144,7 +164,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       title: title.slice(0, NOTE_LIMITS.TITLE_MAX),
       body: cleanChecklist ? '' : body.slice(0, NOTE_LIMITS.BODY_MAX),
       checklist: cleanChecklist,
-      color,
+      color: isDefaultBg ? '#131314' : color,
       pinned,
       label: label.trim().slice(0, NOTE_LIMITS.LABEL_MAX),
     };
@@ -260,22 +280,48 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     onSendLabel(currentTitle, currentBody);
   };
 
+  const headerPillClass =
+    'inline-flex h-10 w-10 items-center justify-center rounded-full bg-[#1f2022]/90 text-[#c4c7c5] transition hover:bg-[#2c2e31] hover:text-[#e3e3e3] disabled:opacity-35';
+
   return (
     <div
-      style={{ backgroundColor: color }}
+      style={{ backgroundColor: isDefaultBg ? '#131314' : color }}
       className="fixed inset-0 z-50 flex flex-col transition-colors duration-200"
     >
-      <header className="relative flex h-14 items-center justify-between px-2">
+      <header className="relative flex h-16 items-center justify-between px-3">
         <button
           type="button"
           onClick={handleSaveAndClose}
           aria-label="Save and go back"
-          className="inline-flex h-11 w-11 items-center justify-center rounded-full text-[#9aa0a6] transition hover:bg-white/8 hover:text-[#e8eaed]"
+          className="inline-flex h-11 w-11 items-center justify-center rounded-full text-[#c4c7c5] transition hover:bg-white/8 hover:text-[#e3e3e3]"
         >
           <ArrowLeft className="h-5 w-5" />
         </button>
 
-        <div className="flex items-center gap-0.5">
+        <div className="flex items-center gap-1.5">
+          {!checklist && (
+            <>
+              <button
+                type="button"
+                onClick={handleUndo}
+                disabled={undoStack.length <= 1}
+                aria-label="Undo"
+                className={headerPillClass}
+              >
+                <Undo2 className="h-4.5 w-4.5" />
+              </button>
+              <button
+                type="button"
+                onClick={handleRedo}
+                disabled={redoStack.length === 0}
+                aria-label="Redo"
+                className={headerPillClass}
+              >
+                <Redo2 className="h-4.5 w-4.5" />
+              </button>
+            </>
+          )}
+
           {isTrashed && note && onRestore && (
             <button
               type="button"
@@ -284,9 +330,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 onClose();
               }}
               aria-label="Restore note"
-              className="inline-flex h-11 w-11 items-center justify-center rounded-full text-[#8ab4f8] transition hover:bg-white/8"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-[#1f2022]/90 text-[#a8c7fa] transition hover:bg-[#2c2e31]"
             >
-              <RotateCcw className="h-5 w-5" />
+              <RotateCcw className="h-4.5 w-4.5" />
             </button>
           )}
 
@@ -296,19 +342,13 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 type="button"
                 onClick={() => setPinned((p) => !p)}
                 aria-label={pinned ? 'Unpin note' : 'Pin note'}
-                className={`inline-flex h-11 w-11 items-center justify-center rounded-full transition hover:bg-white/8 ${
-                  pinned ? 'text-[#fdd663]' : 'text-[#9aa0a6] hover:text-[#e8eaed]'
+                className={`inline-flex h-10 w-10 items-center justify-center rounded-full transition ${
+                  pinned
+                    ? 'bg-[#2f4d78] text-[#d3e3fd]'
+                    : 'bg-[#1f2022]/90 text-[#c4c7c5] hover:bg-[#2c2e31] hover:text-[#e3e3e3]'
                 }`}
               >
-                <Pin className="h-5 w-5" fill={pinned ? 'currentColor' : 'none'} />
-              </button>
-              <button
-                type="button"
-                onClick={() => onToast('Reminders available when signed in')}
-                aria-label="Add reminder"
-                className="inline-flex h-11 w-11 items-center justify-center rounded-full text-[#9aa0a6] transition hover:bg-white/8 hover:text-[#e8eaed]"
-              >
-                <BellPlus className="h-5 w-5" />
+                <Pin className="h-4.5 w-4.5" fill={pinned ? 'currentColor' : 'none'} />
               </button>
               <button
                 type="button"
@@ -317,24 +357,12 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   onClose();
                 }}
                 aria-label="Archive note"
-                className="inline-flex h-11 w-11 items-center justify-center rounded-full text-[#9aa0a6] transition hover:bg-white/8 hover:text-[#e8eaed]"
+                className={headerPillClass}
               >
-                <Archive className="h-5 w-5" />
+                <Archive className="h-4.5 w-4.5" />
               </button>
             </>
           )}
-
-          <button
-            type="button"
-            onClick={() => {
-              onDelete(note?.id);
-              onClose();
-            }}
-            aria-label={isTrashed ? 'Delete forever' : 'Delete note'}
-            className="inline-flex h-11 w-11 items-center justify-center rounded-full text-[#9aa0a6] transition hover:bg-white/8 hover:text-[#f28b82]"
-          >
-            <Trash2 className="h-5 w-5" />
-          </button>
 
           <button
             ref={moreBtnRef}
@@ -344,16 +372,16 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               setMenuOpen((m) => !m);
             }}
             aria-label="More options"
-            className="inline-flex h-11 w-11 items-center justify-center rounded-full text-[#9aa0a6] transition hover:bg-white/8 hover:text-[#e8eaed]"
+            className={headerPillClass}
           >
-            <MoreVertical className="h-5 w-5" />
+            <MoreVertical className="h-4.5 w-4.5" />
           </button>
         </div>
 
         {menuOpen && (
           <div
             ref={menuRef}
-            className="absolute top-13 right-3 z-[60] min-w-[190px] rounded-xl border border-white/10 bg-[#2d2e30] py-1.5 shadow-2xl"
+            className="absolute top-15 right-3 z-[60] min-w-[196px] rounded-2xl border border-white/10 bg-[#1e1f22] py-1.5 shadow-2xl"
           >
             <button
               type="button"
@@ -362,7 +390,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 onDelete(note?.id);
                 onClose();
               }}
-              className="flex w-full items-center gap-3.5 px-4 py-3 text-left text-sm text-[#e8eaed] hover:bg-white/8"
+              className="flex w-full items-center gap-3.5 px-4 py-3 text-left text-sm text-[#e3e3e3] hover:bg-white/8"
             >
               <Trash2 className="h-4 w-4 text-[#9aa0a6]" />
               <span>{isTrashed ? 'Delete forever' : 'Delete'}</span>
@@ -380,7 +408,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   label: draft.label,
                 });
               }}
-              className="flex w-full items-center gap-3.5 px-4 py-3 text-left text-sm text-[#e8eaed] hover:bg-white/8"
+              className="flex w-full items-center gap-3.5 px-4 py-3 text-left text-sm text-[#e3e3e3] hover:bg-white/8"
             >
               <Copy className="h-4 w-4 text-[#9aa0a6]" />
               <span>Make a copy</span>
@@ -388,7 +416,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             <button
               type="button"
               onClick={handleShareClick}
-              className="flex w-full items-center gap-3.5 px-4 py-3 text-left text-sm text-[#e8eaed] hover:bg-white/8"
+              className="flex w-full items-center gap-3.5 px-4 py-3 text-left text-sm text-[#e3e3e3] hover:bg-white/8"
             >
               <Share2 className="h-4 w-4 text-[#9aa0a6]" />
               <span>Share</span>
@@ -399,7 +427,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 setMenuOpen(false);
                 onToast('Collaborators unavailable in guest mode');
               }}
-              className="flex w-full items-center gap-3.5 px-4 py-3 text-left text-sm text-[#e8eaed] hover:bg-white/8"
+              className="flex w-full items-center gap-3.5 px-4 py-3 text-left text-sm text-[#e3e3e3] hover:bg-white/8"
             >
               <UserPlus className="h-4 w-4 text-[#9aa0a6]" />
               <span>Collaborator</span>
@@ -407,7 +435,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             <button
               type="button"
               onClick={handleLabelClick}
-              className="flex w-full items-center gap-3.5 px-4 py-3 text-left text-sm text-[#e8eaed] hover:bg-white/8"
+              className="flex w-full items-center gap-3.5 px-4 py-3 text-left text-sm text-[#e3e3e3] hover:bg-white/8"
             >
               <Tag className="h-4 w-4 text-[#9aa0a6]" />
               <span>Labels</span>
@@ -416,7 +444,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         )}
       </header>
 
-      <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col overflow-y-auto px-5 pt-2 pb-24">
+      <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col overflow-y-auto px-5 pt-3 pb-28">
         <input
           type="text"
           value={title}
@@ -424,7 +452,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           onChange={(e) => setTitle(e.target.value)}
           placeholder="Title"
           autoComplete="off"
-          className="font-display mb-3.5 w-full bg-transparent text-[22px] font-medium text-[#e8eaed] placeholder-[#9aa0a6] outline-none"
+          className="font-display mb-4 w-full bg-transparent text-[23px] font-medium text-[#e3e3e3] placeholder-[#8e918f] outline-none"
         />
 
         {labelEditorOpen && (
@@ -436,7 +464,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               maxLength={NOTE_LIMITS.LABEL_MAX}
               onChange={(e) => setLabel(e.target.value)}
               placeholder="Add label (e.g. Personal, Food, Music)"
-              className="w-full rounded-lg border border-[#5f6368]/60 bg-black/20 px-3 py-1.5 text-sm text-[#e8eaed] placeholder-[#9aa0a6] outline-none focus:border-[#8ab4f8]"
+              className="w-full rounded-xl border border-[#444746] bg-black/25 px-3 py-1.5 text-sm text-[#e3e3e3] placeholder-[#8e918f] outline-none focus:border-[#a8c7fa]"
             />
           </div>
         )}
@@ -455,10 +483,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                     )
                   }
                   aria-label={item.done ? 'Mark incomplete' : 'Mark complete'}
-                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#9aa0a6] transition hover:bg-white/8 hover:text-[#e8eaed]"
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#9aa0a6] transition hover:bg-white/8 hover:text-[#e3e3e3]"
                 >
                   {item.done ? (
-                    <CheckSquare className="h-5 w-5 text-[#fdd663]" />
+                    <CheckSquare className="h-5 w-5 text-[#a8c7fa]" />
                   ) : (
                     <Square className="h-5 w-5" />
                   )}
@@ -476,8 +504,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                     );
                   }}
                   placeholder="List item"
-                  className={`min-w-0 flex-1 bg-transparent text-[15.5px] outline-none placeholder-[#9aa0a6] ${
-                    item.done ? 'text-[#9aa0a6] line-through' : 'text-[#e8eaed]'
+                  className={`min-w-0 flex-1 bg-transparent text-[16px] outline-none placeholder-[#8e918f] ${
+                    item.done ? 'text-[#8e918f] line-through' : 'text-[#e3e3e3]'
                   }`}
                 />
 
@@ -499,7 +527,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 type="button"
                 onClick={handleAddChecklistItem}
                 aria-label="Add list item"
-                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#9aa0a6] transition hover:bg-white/8 hover:text-[#e8eaed]"
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#9aa0a6] transition hover:bg-white/8 hover:text-[#e3e3e3]"
               >
                 <Plus className="h-5 w-5" />
               </button>
@@ -515,13 +543,13 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   }
                 }}
                 placeholder="List item"
-                className="min-w-0 flex-1 bg-transparent text-[15.5px] text-[#e8eaed] placeholder-[#9aa0a6] outline-none"
+                className="min-w-0 flex-1 bg-transparent text-[16px] text-[#e3e3e3] placeholder-[#8e918f] outline-none"
               />
               {newItemText.trim() && (
                 <button
                   type="button"
                   onClick={handleAddChecklistItem}
-                  className="rounded-full bg-[#8ab4f8]/15 px-3 py-1 text-xs font-medium text-[#8ab4f8]"
+                  className="rounded-full bg-[#2f4d78] px-3 py-1 text-xs font-medium text-[#d3e3fd]"
                 >
                   Add
                 </button>
@@ -535,7 +563,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             maxLength={NOTE_LIMITS.BODY_MAX}
             onChange={(e) => handleBodyChange(e.target.value)}
             placeholder="Note"
-            className="min-h-[260px] w-full flex-1 resize-none bg-transparent text-base leading-relaxed text-[#e8eaed] placeholder-[#9aa0a6] outline-none"
+            className="min-h-[280px] w-full flex-1 resize-none bg-transparent text-[16px] leading-relaxed text-[#e3e3e3] placeholder-[#8e918f] outline-none"
           />
         )}
 
@@ -543,7 +571,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           <button
             type="button"
             onClick={() => setLabelEditorOpen(true)}
-            className="mt-4 w-fit rounded-md bg-black/20 px-2.5 py-1 text-xs font-medium text-[#9aa0a6] transition hover:text-[#e8eaed]"
+            className="mt-4 w-fit rounded-lg border border-[#444746] bg-[#1e1f22] px-2.5 py-1 text-xs font-medium text-[#c4c7c5] transition hover:text-[#e3e3e3]"
           >
             {label}
           </button>
@@ -551,76 +579,100 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       </div>
 
       {colorOpen && (
-        <div className="fixed right-4 bottom-18 left-4 z-[53] mx-auto flex max-w-3xl gap-2.5 overflow-x-auto rounded-2xl border border-white/10 bg-[#2d2e30] p-3 shadow-2xl">
-          {EDITOR_COLORS.map((swatch) => (
-            <button
-              key={swatch.hex}
-              type="button"
-              aria-label={`Color ${swatch.name}`}
-              onClick={() => setColor(swatch.hex)}
-              style={{ backgroundColor: swatch.hex }}
-              className={`h-8 w-8 shrink-0 rounded-full border-2 transition ${
-                color === swatch.hex ? 'scale-110 border-[#8ab4f8]' : 'border-white/25 hover:scale-105'
-              }`}
-            />
-          ))}
+        <div className="fixed right-4 bottom-21 left-4 z-[53] mx-auto flex max-w-md gap-2.5 overflow-x-auto rounded-2xl border border-white/10 bg-[#1e1f22] p-3 shadow-2xl">
+          {EDITOR_COLORS.map((swatch) => {
+            const swatchBg = swatch.hex === '#202124' ? '#131314' : swatch.hex;
+            const selected =
+              (swatch.hex === '#202124' && isDefaultBg) || color === swatch.hex;
+            return (
+              <button
+                key={swatch.hex}
+                type="button"
+                aria-label={`Color ${swatch.name}`}
+                onClick={() => setColor(swatchBg)}
+                style={{ backgroundColor: swatchBg }}
+                className={`h-8 w-8 shrink-0 rounded-full border-2 transition ${
+                  selected
+                    ? 'scale-110 border-[#a8c7fa]'
+                    : 'border-white/25 hover:scale-105'
+                }`}
+              />
+            );
+          })}
         </div>
       )}
 
-      <div className="fixed right-4 bottom-3.5 left-4 z-[52] mx-auto flex h-12 max-w-3xl items-center justify-between rounded-full border border-white/10 bg-[#2d2e30]/95 px-2.5 shadow-xl backdrop-blur-md">
-        <div className="flex items-center gap-0.5">
+      <div className="pb-safe fixed right-4 bottom-4 left-4 z-[52] flex justify-center">
+        <div className="flex h-13 items-center gap-1 rounded-full border border-white/10 bg-[#1f2022]/95 px-2.5 shadow-2xl backdrop-blur-md">
           <button
             type="button"
             onClick={handleToggleChecklistMode}
             aria-label={checklist ? 'Switch to plain text' : 'Switch to checklist'}
             className={`inline-flex h-10 w-10 items-center justify-center rounded-full transition hover:bg-white/8 ${
-              checklist ? 'text-[#fdd663]' : 'text-[#9aa0a6] hover:text-[#e8eaed]'
+              checklist ? 'text-[#a8c7fa]' : 'text-[#c4c7c5] hover:text-[#e3e3e3]'
             }`}
           >
-            <PlusSquare className="h-5 w-5" />
+            <CheckSquare className="h-5 w-5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onToast('Image attachments available later')}
+            aria-label="Add image"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-full text-[#c4c7c5] transition hover:bg-white/8 hover:text-[#e3e3e3]"
+          >
+            <Image className="h-5 w-5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onToast('Voice notes available later')}
+            aria-label="Voice note"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-full text-[#c4c7c5] transition hover:bg-white/8 hover:text-[#e3e3e3]"
+          >
+            <Mic className="h-5 w-5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onToast('Drawing pad available later')}
+            aria-label="Drawing"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-full text-[#c4c7c5] transition hover:bg-white/8 hover:text-[#e3e3e3]"
+          >
+            <Brush className="h-5 w-5" />
           </button>
           <button
             type="button"
             onClick={() => setColorOpen((c) => !c)}
             aria-label="Background color"
             className={`inline-flex h-10 w-10 items-center justify-center rounded-full transition hover:bg-white/8 ${
-              colorOpen ? 'text-[#8ab4f8]' : 'text-[#9aa0a6] hover:text-[#e8eaed]'
+              colorOpen ? 'text-[#a8c7fa]' : 'text-[#c4c7c5] hover:text-[#e3e3e3]'
             }`}
           >
             <Palette className="h-5 w-5" />
           </button>
-          {!checklist && (
-            <>
-              <button
-                type="button"
-                onClick={handleUndo}
-                disabled={undoStack.length <= 1}
-                aria-label="Undo"
-                className="inline-flex h-10 w-10 items-center justify-center rounded-full text-[#9aa0a6] transition hover:bg-white/8 hover:text-[#e8eaed] disabled:opacity-35"
-              >
-                <Undo2 className="h-5 w-5" />
-              </button>
-              <button
-                type="button"
-                onClick={handleRedo}
-                disabled={redoStack.length === 0}
-                aria-label="Redo"
-                className="inline-flex h-10 w-10 items-center justify-center rounded-full text-[#9aa0a6] transition hover:bg-white/8 hover:text-[#e8eaed] disabled:opacity-35"
-              >
-                <Redo2 className="h-5 w-5" />
-              </button>
-            </>
-          )}
-        </div>
 
-        <button
-          type="button"
-          onClick={handleSaveAndClose}
-          className="inline-flex items-center gap-1.5 rounded-full bg-[#8ab4f8] px-3.5 py-1.5 text-xs font-medium text-[#202124] transition hover:opacity-90 active:scale-95"
-        >
-          <Check className="h-3.5 w-3.5" />
-          <span>Save</span>
-        </button>
+          <div className="mx-1 h-5 w-px bg-white/15" />
+
+          <button
+            type="button"
+            onClick={() => {
+              onDelete(note?.id);
+              onClose();
+            }}
+            aria-label={isTrashed ? 'Delete forever' : 'Delete note'}
+            className="inline-flex h-10 w-10 items-center justify-center rounded-full text-[#c4c7c5] transition hover:bg-white/8 hover:text-[#f28b82]"
+          >
+            <Trash2 className="h-4.5 w-4.5" />
+          </button>
+
+          <button
+            type="button"
+            onClick={handleSaveAndClose}
+            aria-label="Save note"
+            className="ml-1 inline-flex h-9 items-center gap-1 rounded-full bg-[#2f4d78] px-3.5 text-xs font-medium text-[#d3e3fd] transition hover:brightness-110 active:scale-95"
+          >
+            <Check className="h-3.5 w-3.5" />
+            <span>Save</span>
+          </button>
+        </div>
       </div>
     </div>
   );

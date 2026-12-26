@@ -15,7 +15,9 @@ export const NoteCard: React.FC<NoteCardProps> = ({
   onToggleChecklistItem,
   onDelete,
 }) => {
-  const isDefaultColor = !note.color || note.color === '#202124';
+  const isDefaultColor =
+    !note.color || note.color === '#202124' || note.color === '#131314';
+  const surfaceColor = isDefaultColor ? '#131314' : note.color;
 
   return (
     <div
@@ -28,15 +30,15 @@ export const NoteCard: React.FC<NoteCardProps> = ({
           onOpen(note);
         }
       }}
-      style={{ backgroundColor: note.color || '#202124' }}
-      className={`group mb-2.5 break-inside-avoid rounded-xl p-3.5 text-left transition-transform duration-150 hover:brightness-105 active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8ab4f8] ${
-        isDefaultColor ? 'border border-[#5f6368]/45' : 'border border-transparent'
+      style={{ backgroundColor: surfaceColor }}
+      className={`group mb-2.5 break-inside-avoid rounded-2xl p-4 text-left transition-transform duration-150 hover:brightness-105 active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a8c7fa] ${
+        isDefaultColor ? 'border border-[#444746]/85' : 'border border-white/10'
       }`}
     >
       {(note.title || note.pinned) && (
         <div className="mb-1.5 flex items-start justify-between gap-2">
           {note.title ? (
-            <h3 className="text-[15px] font-medium leading-snug text-[#e8eaed] break-words">
+            <h3 className="text-[15px] font-medium leading-snug text-[#e3e3e3] break-words">
               {note.title}
             </h3>
           ) : (
@@ -56,18 +58,22 @@ export const NoteCard: React.FC<NoteCardProps> = ({
           {note.checklist.map((item, idx) => (
             <div
               key={`${note.id}-item-${idx}`}
-              className={`flex items-start gap-2 text-[13.5px] leading-snug ${
-                item.done ? 'text-[#9aa0a6] line-through' : 'text-[#d2d5d9]'
+              className={`flex items-start gap-2 text-[14px] leading-snug ${
+                item.done ? 'text-[#8e918f] line-through' : 'text-[#d2d5d9]'
               }`}
             >
               <button
                 type="button"
-                aria-label={item.done ? `Mark ${item.text} incomplete` : `Mark ${item.text} complete`}
+                aria-label={
+                  item.done
+                    ? `Mark ${item.text} incomplete`
+                    : `Mark ${item.text} complete`
+                }
                 onClick={(e) => {
                   e.stopPropagation();
                   onToggleChecklistItem?.(note.id, idx);
                 }}
-                className="mt-0.5 shrink-0 text-[#9aa0a6] hover:text-[#e8eaed]"
+                className="mt-0.5 shrink-0 text-[#9aa0a6] hover:text-[#e3e3e3]"
               >
                 {item.done ? (
                   <CheckSquare className="h-4 w-4" />
@@ -80,7 +86,7 @@ export const NoteCard: React.FC<NoteCardProps> = ({
           ))}
         </div>
       ) : note.body ? (
-        <p className="whitespace-pre-line break-words text-[13.5px] leading-relaxed text-[#d2d5d9]">
+        <p className="whitespace-pre-line break-words text-[14px] leading-[1.45] text-[#e3e3e3]/95">
           {note.body}
         </p>
       ) : null}
@@ -102,7 +108,7 @@ export const NoteCard: React.FC<NoteCardProps> = ({
                 e.stopPropagation();
                 onDelete(note.id);
               }}
-              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[#9aa0a6]/75 transition hover:bg-black/25 hover:text-[#f28b82]"
+              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[#8e918f]/75 transition hover:bg-black/25 hover:text-[#f28b82]"
             >
               <Trash2 className="h-3.5 w-3.5" />
             </button>

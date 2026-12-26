@@ -2,18 +2,18 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --bg-main: #202124;
-  --bg-elevated: #28292c;
-  --bg-search: #2d2e30;
-  --bg-drawer: #202124;
-  --bg-dialog: #2d2e30;
-  --bg-active-pill: #41331c;
-  --accent-active: #fdd663;
-  --accent-blue: #8ab4f8;
-  --text-primary: #e8eaed;
+  --bg-main: #131314;
+  --bg-elevated: #1e1f22;
+  --bg-search: #282a2c;
+  --bg-drawer: #131314;
+  --bg-dialog: #1e1f22;
+  --bg-active-pill: #2f4d78;
+  --accent-active: #c2e7ff;
+  --accent-blue: #a8c7fa;
+  --text-primary: #e3e3e3;
   --text-secondary: #9aa0a6;
-  --border-subtle: #5f6368;
-  --border-card: rgba(95, 99, 104, 0.4);
+  --border-subtle: #444746;
+  --border-card: rgba(142, 145, 143, 0.45);
 }
 
 html,

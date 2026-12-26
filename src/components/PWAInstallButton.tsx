@@ -29,9 +29,9 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
         <button
           type="button"
           onClick={handleInstall}
-          className="flex h-12 w-full items-center gap-5 rounded-r-full px-6 text-left text-sm font-medium text-[#e8eaed] transition hover:bg-white/8 active:bg-white/10"
+          className="flex h-12 w-full items-center gap-4 rounded-full px-5 text-left text-[14.5px] font-medium text-[#e3e3e3] transition hover:bg-white/6 active:bg-white/10"
         >
-          <Download className="h-5 w-5 text-[#fdd663]" />
+          <Download className="h-5 w-5 text-[#a8c7fa]" />
           <span>Install app</span>
         </button>
       );
@@ -42,7 +42,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
         type="button"
         onClick={handleInstall}
         aria-label="Install Keep Notes"
-        className="inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#41331c] px-3.5 text-xs font-medium text-[#fdd663] transition hover:bg-[#4f3e22] active:scale-95"
+        className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-[#2f4d78] px-2.5 text-xs font-medium text-[#d3e3fd] transition hover:brightness-110 active:scale-95"
       >
         <Download className="h-3.5 w-3.5" />
         <span>Install</span>
@@ -57,16 +57,16 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
           <button
             type="button"
             onClick={() => setShowIOSGuide(true)}
-            className="flex h-12 w-full items-center gap-5 rounded-r-full px-6 text-left text-sm font-medium text-[#e8eaed] transition hover:bg-white/8"
+            className="flex h-12 w-full items-center gap-4 rounded-full px-5 text-left text-[14.5px] font-medium text-[#e3e3e3] transition hover:bg-white/6"
           >
-            <Download className="h-5 w-5 text-[#fdd663]" />
+            <Download className="h-5 w-5 text-[#a8c7fa]" />
             <span>Install on iOS</span>
           </button>
         ) : (
           <button
             type="button"
             onClick={() => setShowIOSGuide(true)}
-            className="inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#5f6368]/60 px-3 text-xs font-medium text-[#e8eaed] transition hover:bg-white/8"
+            className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-[#444746] px-2.5 text-xs font-medium text-[#e3e3e3] transition hover:bg-white/8"
           >
             <Download className="h-3.5 w-3.5" />
             <span>Install</span>
@@ -79,19 +79,19 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
             onClick={() => setShowIOSGuide(false)}
           >
             <div
-              className="w-full max-w-sm rounded-3xl bg-[#2d2e30] p-6 text-[#e8eaed] shadow-2xl"
+              className="w-full max-w-sm rounded-3xl bg-[#1e1f22] p-6 text-[#e3e3e3] shadow-2xl"
               onClick={(e) => e.stopPropagation()}
             >
               <h3 className="font-display text-lg font-medium">Install on iPhone or iPad</h3>
               <p className="mt-3 text-sm leading-relaxed text-[#9aa0a6]">
-                1. Tap the <strong className="text-[#e8eaed]">Share</strong> button in Safari&apos;s toolbar.
+                1. Tap the <strong className="text-[#e3e3e3]">Share</strong> button in Safari&apos;s toolbar.
                 <br />
-                2. Scroll down and tap <strong className="text-[#e8eaed]">Add to Home Screen</strong>.
+                2. Scroll down and tap <strong className="text-[#e3e3e3]">Add to Home Screen</strong>.
               </p>
               <button
                 type="button"
                 onClick={() => setShowIOSGuide(false)}
-                className="mt-5 w-full rounded-full bg-[#8ab4f8] py-2.5 text-sm font-medium text-[#202124] transition hover:opacity-90"
+                className="mt-5 w-full rounded-full bg-[#2f4d78] py-2.5 text-sm font-medium text-[#d3e3fd] transition hover:brightness-110"
               >
                 Got it
               </button>

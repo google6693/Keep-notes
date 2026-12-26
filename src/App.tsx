@@ -15,14 +15,13 @@ import {
 } from 'firebase/firestore';
 import {
   Archive,
+  ArrowUpDown,
   Bell,
-  Brush,
   CheckSquare,
-  Image,
   LayoutGrid,
   Lightbulb,
   Menu,
-  Mic,
+  Plus,
   Rows3,
   Trash2,
   User as UserIcon,
@@ -87,10 +86,12 @@ export default function App() {
   const [notes, setNotes] = useState<NoteItem[]>(loadLocalNotes);
   const [currentNav, setCurrentNav] = useState<NavSection>('notes');
   const [isListView, setIsListView] = useState(false);
+  const [sortOldestFirst, setSortOldestFirst] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingNote, setEditingNote] = useState<NoteItem | null>(null);
+  const [editorStartAsChecklist, setEditorStartAsChecklist] = useState(false);
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
@@ -116,10 +117,6 @@ export default function App() {
     title: '',
     body: '',
   });
-
-  const [quickTitle, setQuickTitle] = useState('');
-  const [quickBody, setQuickBody] = useState('');
-  const [quickExpanded, setQuickExpanded] = useState(false);
 
   const [toast, setToast] = useState<{
     msg: string;
@@ -241,8 +238,9 @@ export default function App() {
     [user],
   );
 
-  const openEditor = useCallback((note: NoteItem | null) => {
+  const openEditor = useCallback((note: NoteItem | null, asChecklist = false) => {
     setEditingNote(note);
+    setEditorStartAsChecklist(asChecklist);
     setEditorOpen(true);
   }, []);
 
@@ -290,24 +288,6 @@ export default function App() {
     },
     [syncUserNote],
   );
-
-  const handleQuickAddSave = useCallback(() => {
-    const trimmedTitle = quickTitle.trim();
-    const trimmedBody = quickBody.trim();
-    if (trimmedTitle || trimmedBody) {
-      handleSaveNote({
-        title: trimmedTitle,
-        body: trimmedBody,
-        color: '#202124',
-        pinned: false,
-        label: '',
-      });
-      showToast('Note added');
-    }
-    setQuickTitle('');
-    setQuickBody('');
-    setQuickExpanded(false);
-  }, [handleSaveNote, quickBody, quickTitle, showToast]);
 
   const handleRestoreNote = useCallback(
     (noteId: string) => {
@@ -628,8 +608,11 @@ export default function App() {
     return false;
   });
 
-  const pinnedNotes = visibleNotes.filter((n) => n.pinned);
-  const otherNotes = visibleNotes.filter((n) => !n.pinned);
+  const orderedNotes = sortOldestFirst
+    ? [...visibleNotes].reverse()
+    : visibleNotes;
+  const pinnedNotes = orderedNotes.filter((n) => n.pinned);
+  const otherNotes = orderedNotes.filter((n) => !n.pinned);
 
   const emptyMeta: Record<NavSection, { icon: typeof Lightbulb; text: string }> = {
     notes: { icon: Lightbulb, text: 'Notes you add appear here' },
@@ -644,118 +627,85 @@ export default function App() {
     : 'mx-auto w-full max-w-[1040px] columns-2 gap-2.5 px-3 pb-4 md:columns-3 lg:columns-4';
 
   return (
-    <div className="flex min-h-dvh flex-col bg-[#202124] pb-18 text-[#e8eaed]">
-      <div className="sticky top-0 z-20 bg-[#202124] px-4 pt-2 pb-1.5">
-        <div className="mx-auto flex h-12 max-w-[960px] items-center gap-1 rounded-full bg-[#2d2e30] pr-2 pl-1.5 shadow-[0_2px_6px_rgba(0,0,0,0.35)]">
+    <div className="flex min-h-dvh flex-col bg-[#131314] pb-28 text-[#e3e3e3]">
+      <header className="sticky top-0 z-20 bg-[#131314]/95 px-3 pt-2.5 pb-2 backdrop-blur-sm">
+        <div className="mx-auto flex max-w-[980px] items-center gap-2.5">
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}
             aria-label="Open navigation menu"
-            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#9aa0a6] transition hover:bg-white/8 hover:text-[#e8eaed]"
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#c4c7c5] transition hover:bg-white/8 hover:text-[#e3e3e3]"
           >
             <Menu className="h-5 w-5" />
           </button>
 
-          <button
-            type="button"
-            onClick={() => setSearchOpen(true)}
-            className="flex-1 truncate px-1 py-2.5 text-left text-base text-[#9aa0a6]"
-          >
-            Search your notes
-          </button>
+          <div className="flex h-12 min-w-0 flex-1 items-center gap-1 rounded-full bg-[#282a2c] pr-1.5 pl-4">
+            <button
+              type="button"
+              onClick={() => setSearchOpen(true)}
+              className="flex-1 truncate py-2.5 text-left text-[15.5px] text-[#c4c7c5]"
+            >
+              Search notes
+            </button>
 
-          <PWAInstallButton variant="bar" />
+            <PWAInstallButton variant="bar" />
 
-          <button
-            type="button"
-            onClick={() => setIsListView((v) => !v)}
-            aria-label="Toggle layout"
-            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#9aa0a6] transition hover:bg-white/8 hover:text-[#e8eaed]"
-          >
-            {isListView ? (
-              <LayoutGrid className="h-5 w-5" />
-            ) : (
-              <Rows3 className="h-5 w-5" />
-            )}
-          </button>
+            <button
+              type="button"
+              onClick={() => setIsListView((v) => !v)}
+              aria-label="Toggle layout"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#c4c7c5] transition hover:bg-white/8 hover:text-[#e3e3e3]"
+            >
+              {isListView ? (
+                <LayoutGrid className="h-5 w-5" />
+              ) : (
+                <Rows3 className="h-5 w-5" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setSortOldestFirst((prev) => !prev);
+                showToast(
+                  sortOldestFirst ? 'Sorted newest first' : 'Sorted oldest first',
+                );
+              }}
+              aria-label="Sort notes"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#c4c7c5] transition hover:bg-white/8 hover:text-[#e3e3e3]"
+            >
+              <ArrowUpDown className="h-4.5 w-4.5" />
+            </button>
+          </div>
 
           <button
             type="button"
             onClick={() => setAccountOpen(true)}
             aria-label={user ? user.displayName || 'Account profile' : 'Guest profile'}
-            className="ml-0.5 inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#3c4043] text-[#e8eaed] transition hover:brightness-110"
+            className={`inline-flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full p-[2px] transition hover:brightness-110 ${
+              user
+                ? 'bg-gradient-to-tr from-[#4285f4] via-[#34a853] to-[#fbbc05]'
+                : 'bg-[#444746]'
+            }`}
           >
-            {user?.photoURL ? (
-              <img
-                src={user.photoURL}
-                alt={user.displayName || 'Profile'}
-                referrerPolicy="no-referrer"
-                className="h-full w-full object-cover"
-              />
-            ) : (
-              <UserIcon className="h-[18px] w-[18px]" />
-            )}
+            <div className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-[#282a2c] text-[#e3e3e3]">
+              {user?.photoURL ? (
+                <img
+                  src={user.photoURL}
+                  alt={user.displayName || 'Profile'}
+                  referrerPolicy="no-referrer"
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <UserIcon className="h-5 w-5" />
+              )}
+            </div>
           </button>
         </div>
-      </div>
+      </header>
 
       <main className="flex flex-1 flex-col pt-1">
-        {currentNav === 'notes' && (
-          <div className="mx-auto w-full max-w-[600px] px-3 pt-2 pb-1">
-            {quickExpanded ? (
-              <div className="rounded-xl border border-[#5f6368]/60 bg-[#28292c] px-4 py-3 shadow-md">
-                <input
-                  type="text"
-                  value={quickTitle}
-                  maxLength={NOTE_LIMITS.TITLE_MAX}
-                  onChange={(e) => setQuickTitle(e.target.value)}
-                  placeholder="Title"
-                  autoComplete="off"
-                  className="font-display mb-2 w-full bg-transparent text-[15px] font-medium text-[#e8eaed] placeholder-[#9aa0a6] outline-none"
-                />
-                <textarea
-                  value={quickBody}
-                  maxLength={NOTE_LIMITS.BODY_MAX}
-                  onChange={(e) => setQuickBody(e.target.value)}
-                  placeholder="Take a note..."
-                  rows={2}
-                  autoFocus
-                  className="w-full resize-none bg-transparent text-[14px] leading-relaxed text-[#e8eaed] placeholder-[#9aa0a6] outline-none"
-                />
-                <div className="mt-2 flex items-center justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setQuickTitle('');
-                      setQuickBody('');
-                      setQuickExpanded(false);
-                    }}
-                    className="rounded-full px-3.5 py-1.5 text-xs font-medium text-[#9aa0a6] transition hover:bg-white/8 hover:text-[#e8eaed]"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleQuickAddSave}
-                    className="rounded-full bg-[#8ab4f8] px-4 py-1.5 text-xs font-medium text-[#202124] transition hover:opacity-90"
-                  >
-                    Add note
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setQuickExpanded(true)}
-                className="flex h-11 w-full items-center rounded-xl border border-[#5f6368]/45 bg-[#28292c] px-4 text-left text-[14px] text-[#9aa0a6] transition hover:border-[#5f6368]/80 hover:text-[#d2d5d9]"
-              >
-                Take a note...
-              </button>
-            )}
-          </div>
-        )}
-
-        {visibleNotes.length === 0 ? (
+        {orderedNotes.length === 0 ? (
           <div className="flex flex-1 flex-col items-center justify-center px-6 py-20 text-center text-[#9aa0a6]">
             <EmptyIcon className="mb-4 h-20 w-20 opacity-35" strokeWidth={1.3} />
             <p className="text-[15px]">{emptyMeta[currentNav].text}</p>
@@ -764,7 +714,7 @@ export default function App() {
           <>
             {pinnedNotes.length > 0 && (
               <section>
-                <h2 className="mx-auto max-w-[1040px] px-5 pt-3 pb-2 text-xs font-medium tracking-wide text-[#9aa0a6]">
+                <h2 className="mx-auto max-w-[1040px] px-5 pt-2 pb-2 text-[11.5px] font-medium tracking-wide text-[#9aa0a6]">
                   Pinned
                 </h2>
                 <div className={gridClass}>
@@ -784,7 +734,7 @@ export default function App() {
             {otherNotes.length > 0 && (
               <section>
                 {pinnedNotes.length > 0 && (
-                  <h2 className="mx-auto max-w-[1040px] px-5 pt-3 pb-2 text-xs font-medium tracking-wide text-[#9aa0a6]">
+                  <h2 className="mx-auto max-w-[1040px] px-5 pt-2 pb-2 text-[11.5px] font-medium tracking-wide text-[#9aa0a6]">
                     Others
                   </h2>
                 )}
@@ -803,9 +753,9 @@ export default function App() {
             )}
           </>
         ) : (
-          <section className="pt-3">
+          <section className="pt-2">
             <div className={gridClass}>
-              {visibleNotes.map((note) => (
+              {orderedNotes.map((note) => (
                 <NoteCard
                   key={note.id}
                   note={note}
@@ -819,54 +769,25 @@ export default function App() {
         )}
       </main>
 
-      <div className="pb-safe fixed right-0 bottom-0 left-0 z-15 flex h-14 items-center gap-1 border-t border-white/5 bg-[#27282b] px-3">
+      <div className="pb-safe fixed right-4 bottom-5 z-20 flex flex-col items-end gap-3.5">
         <button
           type="button"
-          onClick={() => openEditor(null)}
-          aria-label="New list"
-          className="inline-flex h-11 w-11 items-center justify-center rounded-full text-[#9aa0a6] transition hover:bg-white/8 hover:text-[#e8eaed]"
+          onClick={() => openEditor(null, true)}
+          aria-label="New checklist"
+          className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#b8ccf4] text-[#131314] shadow-[0_4px_12px_rgba(0,0,0,0.45)] transition hover:brightness-105 active:scale-95"
         >
           <CheckSquare className="h-5 w-5" />
         </button>
+
         <button
           type="button"
-          onClick={() => openEditor(null)}
-          aria-label="New drawing"
-          className="inline-flex h-11 w-11 items-center justify-center rounded-full text-[#9aa0a6] transition hover:bg-white/8 hover:text-[#e8eaed]"
+          onClick={() => openEditor(null, false)}
+          aria-label="Create note"
+          className="flex h-16 w-16 items-center justify-center rounded-[20px] bg-[#2f4d78] text-[#e3e3e3] shadow-[0_6px_18px_rgba(0,0,0,0.5)] transition hover:brightness-110 active:scale-95"
         >
-          <Brush className="h-5 w-5" />
-        </button>
-        <button
-          type="button"
-          onClick={() => openEditor(null)}
-          aria-label="New voice note"
-          className="inline-flex h-11 w-11 items-center justify-center rounded-full text-[#9aa0a6] transition hover:bg-white/8 hover:text-[#e8eaed]"
-        >
-          <Mic className="h-5 w-5" />
-        </button>
-        <button
-          type="button"
-          onClick={() => openEditor(null)}
-          aria-label="New image note"
-          className="inline-flex h-11 w-11 items-center justify-center rounded-full text-[#9aa0a6] transition hover:bg-white/8 hover:text-[#e8eaed]"
-        >
-          <Image className="h-5 w-5" />
+          <Plus className="h-7 w-7" strokeWidth={2.2} />
         </button>
       </div>
-
-      <button
-        type="button"
-        onClick={() => openEditor(null)}
-        aria-label="Create note"
-        className="fixed right-4 bottom-7 z-16 flex h-14 w-14 items-center justify-center rounded-2xl border border-white/10 bg-[#2d2e30] shadow-[0_4px_14px_rgba(0,0,0,0.55)] transition active:scale-95"
-      >
-        <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true">
-          <path fill="#EA4335" d="M11 2h2v9h-2z" />
-          <path fill="#FBBC05" d="M2 11h9v2H2z" />
-          <path fill="#34A853" d="M11 13h2v9h-2z" />
-          <path fill="#4285F4" d="M13 11h9v2h-9z" />
-        </svg>
-      </button>
 
       <NavDrawer
         open={drawerOpen}
@@ -879,6 +800,7 @@ export default function App() {
       <NoteEditor
         open={editorOpen}
         note={editingNote}
+        startAsChecklist={editorStartAsChecklist}
         onClose={() => setEditorOpen(false)}
         onSave={handleSaveNote}
         onDelete={handleDeleteNote}
@@ -959,7 +881,7 @@ export default function App() {
       {toast && (
         <div
           role="status"
-          className="fixed bottom-[74px] left-1/2 z-[95] flex -translate-x-1/2 items-center gap-3 whitespace-nowrap rounded-lg bg-[#e8eaed] px-4.5 py-2.5 text-[13.5px] font-medium text-[#202124] shadow-xl"
+          className="fixed bottom-6 left-1/2 z-[95] flex -translate-x-1/2 items-center gap-3 whitespace-nowrap rounded-lg bg-[#e3e3e3] px-4.5 py-2.5 text-[13.5px] font-medium text-[#131314] shadow-xl"
         >
           <span>{toast.msg}</span>
           {toast.undoId && (

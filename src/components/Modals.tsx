@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import type { User } from 'firebase/auth';
 import {
   ArrowLeft,
+  ChevronDown,
   Copy,
   FileText,
   HardDrive,
@@ -11,11 +12,13 @@ import {
   MessageCircle,
   MessageSquare,
   MoreHorizontal,
+  Plus,
   Printer,
   Send,
   Share2,
+  Smartphone,
   User as UserIcon,
-  UserPlus,
+  UserCog,
   X,
 } from 'lucide-react';
 
@@ -38,89 +41,139 @@ export const AccountModal: React.FC<AccountModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[80] flex items-center justify-center bg-black/65 p-4"
-      onClick={onClose}
+      className="fixed inset-0 z-[80] flex flex-col bg-[#131314] text-[#e3e3e3]"
+      role="dialog"
+      aria-label="Account"
     >
-      <div
-        className="w-full max-w-[360px] rounded-3xl bg-[#2d2e30] p-5 text-[#e8eaed] shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="mb-4 flex items-center justify-between">
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close account modal"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-full text-[#9aa0a6] hover:bg-white/8 hover:text-[#e8eaed]"
-          >
-            <X className="h-5 w-5" />
-          </button>
-          <span className="font-display text-lg font-medium tracking-tight">Keep Notes</span>
-          <div className="w-10" />
-        </div>
+      <header className="flex h-16 items-center justify-end px-4">
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close account modal"
+          className="inline-flex h-10 w-10 items-center justify-center rounded-full text-[#c4c7c5] transition hover:bg-white/8 hover:text-[#e3e3e3]"
+        >
+          <X className="h-5 w-5" />
+        </button>
+      </header>
 
-        <div className="overflow-hidden rounded-2xl bg-[#202124]">
-          <div className="flex items-center gap-3 px-4 py-3.5">
-            {user?.photoURL ? (
-              <img
-                src={user.photoURL}
-                alt={user.displayName || 'Account avatar'}
-                referrerPolicy="no-referrer"
-                className="h-9 w-9 shrink-0 rounded-full object-cover"
-              />
-            ) : (
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#3c4043] text-[#e8eaed]">
-                <UserIcon className="h-5 w-5" />
+      <div className="mx-auto flex w-full max-w-[440px] flex-1 flex-col px-4">
+        <div className="overflow-hidden rounded-[28px] bg-[#1e1f22]">
+          <div className="flex items-center justify-between gap-3 px-5 pt-5 pb-4">
+            <div className="flex min-w-0 items-center gap-3.5">
+              <div
+                className={`relative h-14 w-14 shrink-0 overflow-hidden rounded-full p-[2px] ${
+                  user
+                    ? 'bg-gradient-to-tr from-[#4285f4] via-[#34a853] to-[#fbbc05]'
+                    : 'bg-[#444746]'
+                }`}
+              >
+                <div className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-[#282a2c]">
+                  {user?.photoURL ? (
+                    <img
+                      src={user.photoURL}
+                      alt={user.displayName || 'Account avatar'}
+                      referrerPolicy="no-referrer"
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <UserIcon className="h-7 w-7 text-[#c4c7c5]" />
+                  )}
+                </div>
               </div>
-            )}
-            <div className="min-w-0">
-              <div className="truncate text-sm font-medium text-[#e8eaed]">
-                {user ? user.displayName || 'Google User' : 'Guest'}
+
+              <div className="min-w-0">
+                <div className="truncate text-[17px] font-medium text-[#e3e3e3]">
+                  {user ? user.displayName || 'Google Account' : 'Guest'}
+                </div>
+                <div className="truncate text-[13px] text-[#9aa0a6]">
+                  {user ? user.email : 'Using Keep Notes locally'}
+                </div>
               </div>
-              <div className="truncate text-xs text-[#9aa0a6]">
-                {user ? user.email : 'Using Keep Notes without an account'}
-              </div>
+            </div>
+
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#282a2c] text-[#c4c7c5]">
+              <ChevronDown className="h-4 w-4" />
             </div>
           </div>
 
-          <div className="px-4 pb-3.5 pl-[64px]">
+          <div className="px-5 pb-4">
             {user ? (
               <button
                 type="button"
                 onClick={onSignOut}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#5f6368] px-3.5 py-1.5 text-xs font-medium text-[#e8eaed] transition hover:bg-white/8"
+                className="flex h-11 w-full items-center justify-center gap-2.5 rounded-full bg-[#282a2c] text-[14px] font-medium text-[#e3e3e3] transition hover:bg-[#323538]"
               >
-                <LogOut className="h-3.5 w-3.5" />
-                <span>Sign out</span>
+                <LogOut className="h-4 w-4 text-[#c4c7c5]" />
+                <span>Sign out of Google Account</span>
               </button>
             ) : (
               <button
                 type="button"
                 onClick={onSignIn}
-                className="rounded-full border border-[#5f6368] px-4 py-1.5 text-xs font-medium text-[#e8eaed] transition hover:bg-white/8"
+                className="flex h-11 w-full items-center justify-center gap-2.5 rounded-full bg-[#282a2c] text-[14px] font-medium text-[#e3e3e3] transition hover:bg-[#323538]"
               >
-                Sign in with Google
+                <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fill="#4285F4"
+                    d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                  />
+                  <path
+                    fill="#34A853"
+                    d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                  />
+                  <path
+                    fill="#FBBC05"
+                    d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
+                  />
+                  <path
+                    fill="#EA4335"
+                    d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+                  />
+                </svg>
+                <span>Sign in with Google</span>
               </button>
             )}
           </div>
 
-          <div className="h-px bg-white/10" />
+          <div className="h-px bg-white/8" />
 
           <button
             type="button"
             onClick={user ? onClose : onSignIn}
-            className="flex w-full items-center gap-3 px-4 py-3.5 text-left text-[13.5px] text-[#e8eaed] transition hover:bg-white/5"
+            className="flex w-full items-center gap-4 px-5 py-4 text-left text-[14.5px] text-[#e3e3e3] transition hover:bg-white/5"
           >
-            <UserPlus className="mx-1.5 h-5 w-5 text-[#9aa0a6]" />
-            <span>{user ? 'Cloud sync active' : 'Add account'}</span>
+            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#282a2c] text-[#c4c7c5]">
+              <Plus className="h-4.5 w-4.5" />
+            </div>
+            <span>{user ? 'Cloud sync active' : 'Add another account'}</span>
+          </button>
+
+          <div className="h-px bg-white/8" />
+
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex w-full items-center gap-4 px-5 py-4 text-left text-[14.5px] text-[#e3e3e3] transition hover:bg-white/5"
+          >
+            <div className="flex h-8 w-8 items-center justify-center text-[#c4c7c5]">
+              {user ? (
+                <UserCog className="h-5 w-5" />
+              ) : (
+                <Smartphone className="h-5 w-5" />
+              )}
+            </div>
+            <span>
+              {user ? 'Manage synced account' : 'Notes saved on this device'}
+            </span>
           </button>
         </div>
-
-        <div className="mt-3.5 flex justify-center gap-2.5 text-[11.5px] text-[#9aa0a6]">
-          <span>Privacy Policy</span>
-          <span aria-hidden="true">·</span>
-          <span>Terms of Service</span>
-        </div>
       </div>
+
+      <footer className="pb-safe flex justify-center gap-3 py-6 text-[12.5px] text-[#9aa0a6]">
+        <span>Privacy Policy</span>
+        <span aria-hidden="true">·</span>
+        <span>Terms of Service</span>
+      </footer>
     </div>
   );
 };
@@ -138,7 +191,7 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, onAction 
     { label: 'WhatsApp', msg: 'Opening WhatsApp', bg: '#25D366', fg: '#ffffff', icon: MessageCircle },
     { label: 'Messages', msg: 'Opening Messages', bg: '#1A73E8', fg: '#ffffff', icon: MessageSquare },
     { label: 'Gmail', msg: 'Opening Gmail', bg: '#EA4335', fg: '#ffffff', icon: Mail },
-    { label: 'Drive', msg: 'Saving to Drive', bg: '#FBBC04', fg: '#202124', icon: HardDrive },
+    { label: 'Drive', msg: 'Saving to Drive', bg: '#FBBC04', fg: '#131314', icon: HardDrive },
     { label: 'Telegram', msg: 'Opening Telegram', bg: '#2AABEE', fg: '#ffffff', icon: Send },
     { label: 'Keep Notes', msg: 'Saved to Keep Notes', bg: '#34A853', fg: '#ffffff', icon: NoteAddFallback },
     { label: 'Print', msg: 'Preparing export', bg: '#5F6368', fg: '#ffffff', icon: Printer },
@@ -153,13 +206,13 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, onAction 
       <div
         role="dialog"
         aria-label="Share note"
-        className="animate-sheet-up w-full max-w-[520px] rounded-t-3xl bg-[#28292c] px-4 pt-2.5 pb-6 text-[#e8eaed] shadow-2xl"
+        className="animate-sheet-up w-full max-w-[520px] rounded-t-3xl bg-[#1e1f22] px-4 pt-2.5 pb-6 text-[#e3e3e3] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="mx-auto mb-3.5 h-1 w-9 rounded-full bg-[#5f6368]" />
+        <div className="mx-auto mb-3.5 h-1 w-9 rounded-full bg-[#444746]" />
 
         <div className="flex items-center gap-3 border-b border-white/10 px-1 pt-1.5 pb-4">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#35373b] text-[#fdd663]">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#282a2c] text-[#a8c7fa]">
             <FileText className="h-5 w-5" />
           </div>
           <div>
@@ -175,9 +228,9 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, onAction 
               onClose();
               onAction('Copied');
             }}
-            className="flex flex-1 flex-col items-center gap-1.5 rounded-2xl bg-[#35373b] px-2 py-3 text-xs transition hover:bg-[#3f4146]"
+            className="flex flex-1 flex-col items-center gap-1.5 rounded-2xl bg-[#282a2c] px-2 py-3 text-xs transition hover:bg-[#323538]"
           >
-            <Copy className="h-5 w-5 text-[#e8eaed]" />
+            <Copy className="h-5 w-5 text-[#e3e3e3]" />
             <span>Copy</span>
           </button>
           <button
@@ -186,9 +239,9 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, onAction 
               onClose();
               onAction('Quick Share ready');
             }}
-            className="flex flex-1 flex-col items-center gap-1.5 rounded-2xl bg-[#35373b] px-2 py-3 text-xs transition hover:bg-[#3f4146]"
+            className="flex flex-1 flex-col items-center gap-1.5 rounded-2xl bg-[#282a2c] px-2 py-3 text-xs transition hover:bg-[#323538]"
           >
-            <Share2 className="h-5 w-5 text-[#e8eaed]" />
+            <Share2 className="h-5 w-5 text-[#e3e3e3]" />
             <span>Quick Share</span>
           </button>
           <button
@@ -197,9 +250,9 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, onAction 
               onClose();
               onAction('Link copied');
             }}
-            className="flex flex-1 flex-col items-center gap-1.5 rounded-2xl bg-[#35373b] px-2 py-3 text-xs transition hover:bg-[#3f4146]"
+            className="flex flex-1 flex-col items-center gap-1.5 rounded-2xl bg-[#282a2c] px-2 py-3 text-xs transition hover:bg-[#323538]"
           >
-            <Link2 className="h-5 w-5 text-[#e8eaed]" />
+            <Link2 className="h-5 w-5 text-[#e3e3e3]" />
             <span>Copy link</span>
           </button>
         </div>
@@ -213,7 +266,7 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, onAction 
                 onClose();
                 if (msg) onAction(msg);
               }}
-              className="flex flex-col items-center gap-2 text-[11.5px] text-[#e8eaed]"
+              className="flex flex-col items-center gap-2 text-[11.5px] text-[#e3e3e3]"
             >
               <div
                 style={{ backgroundColor: bg, color: fg }}
@@ -269,7 +322,7 @@ export const TicketModal: React.FC<TicketModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-[360px] rounded-3xl bg-[#2d2e30] p-5 text-[#e8eaed] shadow-2xl"
+        className="w-full max-w-[360px] rounded-3xl bg-[#1e1f22] p-5 text-[#e3e3e3] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <h2 className="font-display text-lg font-medium">Travel Itinerary</h2>
@@ -286,7 +339,7 @@ export const TicketModal: React.FC<TicketModalProps> = ({
           }}
           placeholder="Ticket ID"
           autoComplete="off"
-          className="mt-3 w-full rounded-lg border border-[#5f6368] bg-[#202124] px-3.5 py-3 text-[15px] text-[#e8eaed] placeholder-[#9aa0a6] outline-none focus:border-[#8ab4f8]"
+          className="mt-3 w-full rounded-xl border border-[#444746] bg-[#131314] px-3.5 py-3 text-[15px] text-[#e3e3e3] placeholder-[#8e918f] outline-none focus:border-[#a8c7fa]"
         />
         {error && <p className="mt-2 text-[12.5px] text-[#f28b82]">{error}</p>}
 
@@ -294,7 +347,7 @@ export const TicketModal: React.FC<TicketModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-full px-4 py-2 text-sm font-medium text-[#8ab4f8] transition hover:bg-[#8ab4f8]/10"
+            className="rounded-full px-4 py-2 text-sm font-medium text-[#a8c7fa] transition hover:bg-[#a8c7fa]/10"
           >
             Cancel
           </button>
@@ -302,7 +355,7 @@ export const TicketModal: React.FC<TicketModalProps> = ({
             type="button"
             disabled={loading}
             onClick={onSubmit}
-            className="rounded-full bg-[#8ab4f8] px-4.5 py-2 text-sm font-medium text-[#202124] transition hover:opacity-90 disabled:opacity-60"
+            className="rounded-full bg-[#2f4d78] px-4.5 py-2 text-sm font-medium text-[#d3e3fd] transition hover:brightness-110 disabled:opacity-60"
           >
             {loading ? 'Opening...' : 'Open'}
           </button>
@@ -329,7 +382,7 @@ export const InfoModal: React.FC<InfoModalProps> = ({ open, title, body, childre
       onClick={onClose}
     >
       <div
-        className="w-full max-w-[360px] rounded-3xl bg-[#2d2e30] p-5 text-[#e8eaed] shadow-2xl"
+        className="w-full max-w-[360px] rounded-3xl bg-[#1e1f22] p-5 text-[#e3e3e3] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <h2 className="font-display text-lg font-medium">{title}</h2>
@@ -341,7 +394,7 @@ export const InfoModal: React.FC<InfoModalProps> = ({ open, title, body, childre
           <button
             type="button"
             onClick={onClose}
-            className="rounded-full px-4 py-2 text-sm font-medium text-[#8ab4f8] transition hover:bg-[#8ab4f8]/10"
+            className="rounded-full px-4 py-2 text-sm font-medium text-[#a8c7fa] transition hover:bg-[#a8c7fa]/10"
           >
             Close
           </button>
@@ -367,13 +420,13 @@ export const SecretReaderView: React.FC<SecretReaderViewProps> = ({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-[70] flex flex-col bg-[#202124]">
-      <header className="flex h-14 items-center justify-between px-2">
+    <div className="fixed inset-0 z-[70] flex flex-col bg-[#131314]">
+      <header className="flex h-16 items-center justify-between px-3">
         <button
           type="button"
           onClick={onClose}
           aria-label="Back"
-          className="inline-flex h-11 w-11 items-center justify-center rounded-full text-[#9aa0a6] transition hover:bg-white/8 hover:text-[#e8eaed]"
+          className="inline-flex h-11 w-11 items-center justify-center rounded-full text-[#c4c7c5] transition hover:bg-white/8 hover:text-[#e3e3e3]"
         >
           <ArrowLeft className="h-5 w-5" />
         </button>
@@ -381,16 +434,16 @@ export const SecretReaderView: React.FC<SecretReaderViewProps> = ({
           type="button"
           onClick={onClose}
           aria-label="Close note"
-          className="inline-flex h-11 w-11 items-center justify-center rounded-full text-[#9aa0a6] transition hover:bg-white/8 hover:text-[#e8eaed]"
+          className="inline-flex h-11 w-11 items-center justify-center rounded-full text-[#c4c7c5] transition hover:bg-white/8 hover:text-[#e3e3e3]"
         >
           <X className="h-5 w-5" />
         </button>
       </header>
       <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col overflow-y-auto px-5 pt-2 pb-16">
-        <div className="font-display mb-3.5 min-h-[28px] text-[22px] font-medium text-[#e8eaed]">
+        <div className="font-display mb-3.5 min-h-[28px] text-[22px] font-medium text-[#e3e3e3]">
           {title}
         </div>
-        <div className="whitespace-pre-wrap break-words text-base leading-relaxed text-[#e8eaed]">
+        <div className="whitespace-pre-wrap break-words text-base leading-relaxed text-[#e3e3e3]">
           {body}
         </div>
       </div>
