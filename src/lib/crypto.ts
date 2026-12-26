@@ -24,9 +24,16 @@ export interface EncryptedEnvelope {
   payload: string;
 }
 
+export interface SecretMessageEntry {
+  title: string;
+  body: string;
+  sentAt?: string;
+}
+
 export interface SecretNoteContent {
   title: string;
   body: string;
+  messages?: SecretMessageEntry[];
 }
 
 const enc = new TextEncoder();
@@ -81,14 +88,46 @@ export async function encryptMessage(
   crypto.getRandomValues(iv);
 
   const key = await deriveKey(passphrase, salt);
-  const sanitized: SecretNoteContent = {
-    title: obj.title.slice(0, NOTE_LIMITS.TITLE_MAX),
-    body: obj.body.slice(0, NOTE_LIMITS.BODY_MAX),
-  };
+  const sanitizedMessages: SecretMessageEntry[] | undefined = Array.isArray(obj.messages)
+    ? obj.messages
+        .map((m) => ({
+          title: (m.title ?? '').slice(0, NOTE_LIMITS.TITLE_MAX),
+          body: (m.body ?? '').slice(0, NOTE_LIMITS.BODY_MAX),
+          ...(m.sentAt ? { sentAt: m.sentAt } : {}),
+        }))
+        .filter((m) => m.title.length > 0 || m.body.length > 0)
+    : undefined;
+
+  const trimmedMessages = sanitizedMessages ? [...sanitizedMessages] : undefined;
+  let encoded = '';
+  while (true) {
+    const latest =
+      trimmedMessages && trimmedMessages.length > 0
+        ? trimmedMessages[trimmedMessages.length - 1]
+        : null;
+    const sanitized: SecretNoteContent = {
+      title: (latest ? latest.title : obj.title).slice(0, NOTE_LIMITS.TITLE_MAX),
+      body: (latest ? latest.body : obj.body).slice(0, NOTE_LIMITS.BODY_MAX),
+      ...(trimmedMessages && trimmedMessages.length > 0
+        ? { messages: trimmedMessages }
+        : {}),
+    };
+    encoded = JSON.stringify(sanitized);
+    // AES-GCM adds 16-byte tag; base64 expands by ~4/3. Keep safely under PAYLOAD_MAX.
+    if (
+      enc.encode(encoded).byteLength <= 46000 ||
+      !trimmedMessages ||
+      trimmedMessages.length <= 1
+    ) {
+      break;
+    }
+    trimmedMessages.shift();
+  }
+
   const ciphertext = await crypto.subtle.encrypt(
     { name: 'AES-GCM', iv },
     key,
-    enc.encode(JSON.stringify(sanitized)),
+    enc.encode(encoded),
   );
   const payload = toBase64(ciphertext);
   if (payload.length > NOTE_LIMITS.PAYLOAD_MAX) {
@@ -116,8 +155,24 @@ export async function decryptMessage(
     ciphertext,
   );
   const parsed = JSON.parse(dec.decode(plainBuf)) as Partial<SecretNoteContent>;
-  return {
-    title: typeof parsed.title === 'string' ? parsed.title : '',
-    body: typeof parsed.body === 'string' ? parsed.body : '',
-  };
+  const title = typeof parsed.title === 'string' ? parsed.title : '';
+  const body = typeof parsed.body === 'string' ? parsed.body : '';
+  const messages: SecretMessageEntry[] = Array.isArray(parsed.messages)
+    ? parsed.messages
+        .filter(
+          (m): m is SecretMessageEntry =>
+            Boolean(m) &&
+            typeof m === 'object' &&
+            (typeof m.title === 'string' || typeof m.body === 'string'),
+        )
+        .map((m) => ({
+          title: typeof m.title === 'string' ? m.title : '',
+          body: typeof m.body === 'string' ? m.body : '',
+          ...(typeof m.sentAt === 'string' ? { sentAt: m.sentAt } : {}),
+        }))
+        .filter((m) => m.title.length > 0 || m.body.length > 0)
+    : title.length > 0 || body.length > 0
+      ? [{ title, body }]
+      : [];
+  return { title, body, messages };
 }

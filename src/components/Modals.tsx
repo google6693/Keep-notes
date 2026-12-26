@@ -21,6 +21,7 @@ import {
   UserCog,
   X,
 } from 'lucide-react';
+import type { SecretMessageEntry } from '../lib/crypto';
 
 interface AccountModalProps {
   open: boolean;
@@ -408,16 +409,33 @@ interface SecretReaderViewProps {
   open: boolean;
   title: string;
   body: string;
+  messages?: SecretMessageEntry[];
   onClose: () => void;
+}
+
+function formatSentTime(iso?: string): string | null {
+  if (!iso) return null;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
 
 export const SecretReaderView: React.FC<SecretReaderViewProps> = ({
   open,
   title,
   body,
+  messages,
   onClose,
 }) => {
   if (!open) return null;
+
+  const entries: SecretMessageEntry[] =
+    messages && messages.length > 0
+      ? messages
+      : title || body
+        ? [{ title, body }]
+        : [];
+  const hasMultiple = entries.length > 1;
 
   return (
     <div className="fixed inset-0 z-[70] flex flex-col bg-[#131314]">
@@ -440,12 +458,33 @@ export const SecretReaderView: React.FC<SecretReaderViewProps> = ({
         </button>
       </header>
       <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col overflow-y-auto px-5 pt-2 pb-16">
-        <div className="font-display mb-3.5 min-h-[28px] text-[22px] font-medium text-[#e3e3e3]">
-          {title}
-        </div>
-        <div className="whitespace-pre-wrap break-words text-base leading-relaxed text-[#e3e3e3]">
-          {body}
-        </div>
+        {entries.map((entry, idx) => {
+          const timeLabel = hasMultiple ? formatSentTime(entry.sentAt) : null;
+          return (
+            <div
+              key={`${entry.sentAt ?? 'msg'}-${idx}`}
+              className={
+                idx > 0 ? 'mt-5 border-t border-white/10 pt-5' : ''
+              }
+            >
+              {timeLabel && (
+                <div className="mb-1.5 text-[11.5px] font-medium text-[#8e918f]">
+                  {timeLabel}
+                </div>
+              )}
+              {entry.title && (
+                <div className="font-display mb-2 text-[22px] font-medium text-[#e3e3e3]">
+                  {entry.title}
+                </div>
+              )}
+              {entry.body && (
+                <div className="whitespace-pre-wrap break-words text-base leading-relaxed text-[#e3e3e3]">
+                  {entry.body}
+                </div>
+              )}
+            </div>
+          );
+        })}
       </div>
     </div>
   );

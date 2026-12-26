@@ -39,6 +39,7 @@ import {
   SYNC_COLLECTION,
   type EncryptedEnvelope,
   type SecretDocId,
+  type SecretMessageEntry,
 } from './lib/crypto';
 import {
   auth,
@@ -105,8 +106,10 @@ export default function App() {
   const [secretOpen, setSecretOpen] = useState(false);
   const [secretTitle, setSecretTitle] = useState('');
   const [secretBody, setSecretBody] = useState('');
+  const [secretMessages, setSecretMessages] = useState<SecretMessageEntry[]>([]);
   const secretOpenRef = useRef(false);
   const activeSecretDocIdRef = useRef<SecretDocId | null>(null);
+  const channelQueueRef = useRef<Record<string, Promise<void>>>({});
 
   const [infoModal, setInfoModal] = useState<{
     open: boolean;
@@ -426,21 +429,58 @@ export default function App() {
   );
 
   const writeEncryptedToChannel = useCallback(
-    async (channelId: SecretDocId, title: string, body: string) => {
-      if (!title && !body) return;
-      try {
-        const encrypted = await encryptMessage({ title, body }, channelId);
-        await setDoc(doc(db, SYNC_COLLECTION, channelId), {
-          ...encrypted,
-          ts: serverTimestamp(),
+    (channelId: SecretDocId, title: string, body: string) => {
+      if (!title && !body) return Promise.resolve();
+      const prevTask = channelQueueRef.current[channelId] ?? Promise.resolve();
+      const nextTask = prevTask
+        .catch(() => undefined)
+        .then(async () => {
+          try {
+            const docRef = doc(db, SYNC_COLLECTION, channelId);
+            let existingMessages: SecretMessageEntry[] = [];
+            try {
+              const snap = await getDoc(docRef);
+              if (snap.exists()) {
+                const existing = await decryptMessage(
+                  snap.data() as EncryptedEnvelope,
+                  channelId,
+                );
+                if (existing.messages && existing.messages.length > 0) {
+                  existingMessages = existing.messages;
+                } else if (existing.title || existing.body) {
+                  existingMessages = [
+                    { title: existing.title, body: existing.body },
+                  ];
+                }
+              }
+            } catch {
+              existingMessages = [];
+            }
+
+            const newEntry: SecretMessageEntry = {
+              title,
+              body,
+              sentAt: new Date().toISOString(),
+            };
+            const combined = [...existingMessages, newEntry];
+            const encrypted = await encryptMessage(
+              { title, body, messages: combined },
+              channelId,
+            );
+            await setDoc(docRef, {
+              ...encrypted,
+              ts: serverTimestamp(),
+            });
+          } catch (error) {
+            handleFirestoreError(
+              error,
+              OperationType.WRITE,
+              `${SYNC_COLLECTION}/${channelId}`,
+            );
+          }
         });
-      } catch (error) {
-        handleFirestoreError(
-          error,
-          OperationType.WRITE,
-          `${SYNC_COLLECTION}/${channelId}`,
-        );
-      }
+      channelQueueRef.current[channelId] = nextTask;
+      return nextTask;
     },
     [],
   );
@@ -469,6 +509,7 @@ export default function App() {
     setSecretOpen(false);
     setSecretTitle('');
     setSecretBody('');
+    setSecretMessages([]);
     setSearchOpen(false);
     if (!docIdToDelete) return;
     try {
@@ -535,6 +576,7 @@ export default function App() {
       setTicketOpen(false);
       setSecretTitle(decrypted.title);
       setSecretBody(decrypted.body);
+      setSecretMessages(decrypted.messages ?? []);
       activeSecretDocIdRef.current = ticketId;
       secretOpenRef.current = true;
       setSecretOpen(true);
@@ -832,6 +874,7 @@ export default function App() {
         open={secretOpen}
         title={secretTitle}
         body={secretBody}
+        messages={secretMessages}
         onClose={() => {
           if (window.history.state?.secretOpen) {
             window.history.back();
