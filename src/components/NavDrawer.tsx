@@ -50,7 +50,7 @@ export const NavDrawer: React.FC<NavDrawerProps> = ({
       >
         <div className="font-display flex items-center gap-2.5 px-5 pt-2 pb-5 text-[21px] font-semibold tracking-tight text-[#e8eaed]">
           <img
-            src="/assets/aistudio/images__5__3c1cfb38.jpeg"
+            src="./assets/aistudio/images__5__3c1cfb38.jpeg"
             alt="Keep Notes"
             className="h-7 w-7 shrink-0 rounded-lg bg-white object-contain p-0.5"
           />
