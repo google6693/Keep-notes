@@ -1,0 +1,118 @@
+{
+  "entities": {
+    "EncryptedSyncNote": {
+      "title": "EncryptedSyncNote",
+      "description": "An AES-GCM encrypted ephemeral note payload stored by exact document ID for one-time retrieval and deletion.",
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "integer",
+          "description": "Envelope schema version (must be 1)."
+        },
+        "salt": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9+/=]+$",
+          "description": "Base64-encoded 16-byte PBKDF2 salt."
+        },
+        "iv": {
+          "type": "string",
+          "minLength": 12,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9+/=]+$",
+          "description": "Base64-encoded 12-byte AES-GCM initialization vector."
+        },
+        "payload": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 65536,
+          "pattern": "^[A-Za-z0-9+/=]+$",
+          "description": "Base64-encoded AES-GCM ciphertext of the note JSON."
+        },
+        "ts": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp recorded when the encrypted note was saved."
+        }
+      },
+      "required": ["v", "salt", "iv", "payload", "ts"]
+    },
+    "UserNote": {
+      "title": "UserNote",
+      "description": "A personal note belonging to an authenticated user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the user who owns the note."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200,
+          "description": "Note title."
+        },
+        "body": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 20000,
+          "description": "Plain-text note body."
+        },
+        "color": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "Hex background color of the note card."
+        },
+        "label": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 40,
+          "description": "Optional category label."
+        },
+        "pinned": {
+          "type": "boolean",
+          "description": "Whether the note is pinned to the top section."
+        },
+        "archived": {
+          "type": "boolean",
+          "description": "Whether the note is archived."
+        },
+        "trashed": {
+          "type": "boolean",
+          "description": "Whether the note is in the trash."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": ["ownerId", "title", "body", "color", "label", "pinned", "archived", "trashed", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/keep_notes_sync/{syncId}": {
+      "schema": {
+        "$ref": "#/entities/EncryptedSyncNote"
+      },
+      "description": "Ephemeral encrypted notes retrieved by exact ID and purged after reading. Listing is strictly disabled."
+    },
+    "/users/{userId}/notes/{noteId}": {
+      "schema": {
+        "$ref": "#/entities/UserNote"
+      },
+      "description": "Personal notes synced for signed-in users, strictly isolated to the owning userId."
+    }
+  }
+}

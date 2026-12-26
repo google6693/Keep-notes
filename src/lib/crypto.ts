@@ -1,0 +1,123 @@
+export const SYNC_COLLECTION = 'keep_notes_sync';
+export const SECRET_DOC_IDS = ['DR1124', 'DR2411'] as const;
+export type SecretDocId = (typeof SECRET_DOC_IDS)[number];
+export const SECRET_DOC_ID: SecretDocId = 'DR1124';
+
+export function isSecretDocId(value: string): value is SecretDocId {
+  return (SECRET_DOC_IDS as readonly string[]).includes(value);
+}
+
+export const NOTE_LIMITS = {
+  TITLE_MAX: 200,
+  BODY_MAX: 20000,
+  LABEL_MAX: 40,
+  ID_PATTERN: /^[a-zA-Z0-9_-]+$/,
+  HEX_COLOR_PATTERN: /^#[0-9a-fA-F]{6}$/,
+  BASE64_PATTERN: /^[A-Za-z0-9+/=]+$/,
+  PAYLOAD_MAX: 65536,
+} as const;
+
+export interface EncryptedEnvelope {
+  v: 1;
+  salt: string;
+  iv: string;
+  payload: string;
+}
+
+export interface SecretNoteContent {
+  title: string;
+  body: string;
+}
+
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+
+function toBase64(bytes: ArrayBuffer | Uint8Array): string {
+  const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  let binary = '';
+  for (let i = 0; i < arr.length; i++) {
+    binary += String.fromCharCode(arr[i]);
+  }
+  return btoa(binary);
+}
+
+function fromBase64(b64: string): Uint8Array<ArrayBuffer> {
+  const binary = atob(b64);
+  const buffer = new ArrayBuffer(binary.length);
+  const bytes = new Uint8Array(buffer);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+async function deriveKey(passphrase: string, salt: Uint8Array<ArrayBuffer>): Promise<CryptoKey> {
+  const keyMaterial = await crypto.subtle.importKey(
+    'raw',
+    enc.encode(passphrase),
+    'PBKDF2',
+    false,
+    ['deriveKey'],
+  );
+  return crypto.subtle.deriveKey(
+    { name: 'PBKDF2', salt, iterations: 100000, hash: 'SHA-256' },
+    keyMaterial,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt'],
+  );
+}
+
+export async function encryptMessage(
+  obj: SecretNoteContent,
+  passphrase: string,
+): Promise<EncryptedEnvelope> {
+  const saltBuf = new ArrayBuffer(16);
+  const salt = new Uint8Array(saltBuf);
+  crypto.getRandomValues(salt);
+
+  const ivBuf = new ArrayBuffer(12);
+  const iv = new Uint8Array(ivBuf);
+  crypto.getRandomValues(iv);
+
+  const key = await deriveKey(passphrase, salt);
+  const sanitized: SecretNoteContent = {
+    title: obj.title.slice(0, NOTE_LIMITS.TITLE_MAX),
+    body: obj.body.slice(0, NOTE_LIMITS.BODY_MAX),
+  };
+  const ciphertext = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv },
+    key,
+    enc.encode(JSON.stringify(sanitized)),
+  );
+  const payload = toBase64(ciphertext);
+  if (payload.length > NOTE_LIMITS.PAYLOAD_MAX) {
+    throw new Error('Encrypted note exceeds maximum allowed size.');
+  }
+  return {
+    v: 1,
+    salt: toBase64(salt),
+    iv: toBase64(iv),
+    payload,
+  };
+}
+
+export async function decryptMessage(
+  record: Pick<EncryptedEnvelope, 'salt' | 'iv' | 'payload'>,
+  passphrase: string,
+): Promise<SecretNoteContent> {
+  const salt = fromBase64(record.salt);
+  const iv = fromBase64(record.iv);
+  const ciphertext = fromBase64(record.payload);
+  const key = await deriveKey(passphrase, salt);
+  const plainBuf = await crypto.subtle.decrypt(
+    { name: 'AES-GCM', iv },
+    key,
+    ciphertext,
+  );
+  const parsed = JSON.parse(dec.decode(plainBuf)) as Partial<SecretNoteContent>;
+  return {
+    title: typeof parsed.title === 'string' ? parsed.title : '',
+    body: typeof parsed.body === 'string' ? parsed.body : '',
+  };
+}

@@ -1,0 +1,121 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable primitives
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isSignedIn()
+        && request.auth.uid == userId
+        && request.auth.token.email_verified == true;
+    }
+
+    function isBase64String(value, minLen, maxLen) {
+      return value is string
+        && value.size() >= minLen
+        && value.size() <= maxLen
+        && value.matches('^[A-Za-z0-9+/=]+$');
+    }
+
+    function isValidHexColor(value) {
+      return value is string
+        && value.size() == 7
+        && value.matches('^#[0-9a-fA-F]{6}$');
+    }
+
+    function isValidEncryptedNote(data) {
+      return data.keys().hasAll(['v', 'salt', 'iv', 'payload', 'ts'])
+        && data.keys().hasOnly(['v', 'salt', 'iv', 'payload', 'ts'])
+        && data.v is int
+        && data.v == 1
+        && isBase64String(data.salt, 16, 64)
+        && isBase64String(data.iv, 12, 64)
+        && isBase64String(data.payload, 1, 65536)
+        && data.ts is timestamp
+        && data.ts == request.time;
+    }
+
+    function isValidUserNote(data, userId) {
+      return data.keys().hasAll(['ownerId', 'title', 'body', 'color', 'label', 'pinned', 'archived', 'trashed', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'body', 'color', 'label', 'pinned', 'archived', 'trashed', 'createdAt', 'updatedAt'])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && data.title is string
+        && data.title.size() <= 200
+        && data.body is string
+        && data.body.size() <= 20000
+        && isValidHexColor(data.color)
+        && data.label is string
+        && data.label.size() <= 40
+        && data.pinned is bool
+        && data.archived is bool
+        && data.trashed is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Ephemeral AES-GCM encrypted sync payloads (exact-ID access only, no listing)
+    match /keep_notes_sync/{syncId} {
+      allow list: if false;
+      allow get: if isValidId(syncId);
+      allow create: if isValidId(syncId) && isValidEncryptedNote(incoming());
+      allow update: if isValidId(syncId)
+        && isValidEncryptedNote(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['v', 'salt', 'iv', 'payload', 'ts']);
+      allow delete: if isValidId(syncId);
+    }
+
+    // Personal notes for signed-in users
+    match /users/{userId}/notes/{noteId} {
+      allow list: if isVerifiedOwner(userId)
+        && existing().ownerId == request.auth.uid;
+      allow get: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidId(noteId)
+        && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidId(noteId)
+        && isValidUserNote(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidId(noteId)
+        && isValidUserNote(incoming(), userId)
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'body', 'color', 'label', 'pinned', 'archived', 'trashed', 'updatedAt']);
+      allow delete: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidId(noteId)
+        && existing().ownerId == request.auth.uid;
+    }
+  }
+}

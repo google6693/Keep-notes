@@ -1,0 +1,897 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#202124" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Keep Notes" />
+  <title>Keep Notes</title>
+
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <link rel="icon" type="image/png" href="./icon-192.png" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" rel="stylesheet" />
+
+  <style>
+    :root {
+      --bg-main: #202124;
+      --bg-elevated: #28292c;
+      --bg-search: #2d2e30;
+      --bg-drawer: #202124;
+      --bg-dialog: #2d2e30;
+      --bg-active-pill: #41331c;
+      --accent-active: #fdd663;
+      --accent-blue: #8ab4f8;
+      --text-primary: #e8eaed;
+      --text-secondary: #9aa0a6;
+      --border-subtle: #5f6368;
+      --border-card: #5f636866;
+      --ripple: rgba(255, 255, 255, 0.08);
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: var(--bg-main);
+      color: var(--text-primary);
+      font-family: 'Roboto', -apple-system, BlinkMacSystemFont, sans-serif;
+      overflow-x: hidden;
+    }
+
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+      user-select: none;
+    }
+
+    button { background: none; border: none; color: inherit; font: inherit; cursor: pointer; padding: 0; }
+
+    .icon-btn {
+      width: 40px; height: 40px; border-radius: 50%;
+      display: inline-flex; align-items: center; justify-content: center;
+      color: var(--text-secondary); transition: background 0.15s ease;
+    }
+    .icon-btn:hover, .icon-btn:active { background: var(--ripple); color: var(--text-primary); }
+    .hidden { display: none !important; }
+
+    .app-shell { min-height: 100dvh; display: flex; flex-direction: column; padding-bottom: 72px; }
+    .top-bar-wrap { position: sticky; top: 0; z-index: 20; padding: 12px 16px 8px; background: var(--bg-main); }
+    .search-pill {
+      display: flex; align-items: center; background: var(--bg-search);
+      border-radius: 28px; height: 48px; padding: 0 8px 0 6px;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35); gap: 4px;
+    }
+    .search-pill-trigger {
+      flex: 1; text-align: left; color: var(--text-secondary); font-size: 16px;
+      padding: 10px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .avatar-btn {
+      width: 34px; height: 34px; border-radius: 50%; margin: 0 4px;
+      background: #3c4043; color: var(--text-primary); font-weight: 500; font-size: 14px;
+      display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+
+    .section-label {
+      font-size: 11px; font-weight: 500; letter-spacing: 0.8px;
+      color: var(--text-secondary); text-transform: uppercase; padding: 12px 20px 8px;
+    }
+    .notes-grid { padding: 4px 12px 16px; column-count: 2; column-gap: 8px; }
+    .notes-grid.list-view { column-count: 1; }
+    @media (min-width: 720px) {
+      .notes-grid { column-count: 3; max-width: 960px; margin: 0 auto; width: 100%; }
+      .notes-grid.list-view { column-count: 1; max-width: 600px; }
+    }
+
+    .note-card {
+      break-inside: avoid; margin-bottom: 8px; border-radius: 12px;
+      padding: 14px 14px 12px; border: 1px solid var(--border-card);
+      background: var(--bg-main); cursor: pointer; transition: transform 0.12s ease;
+    }
+    .note-card:active { transform: scale(0.985); }
+    .note-card-title { font-size: 15px; font-weight: 500; line-height: 1.35; margin-bottom: 6px; }
+    .note-card-body { font-size: 13.5px; line-height: 1.45; color: #d2d5d9; white-space: pre-line; }
+    .note-checklist-item { display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: #d2d5d9; margin-bottom: 4px; }
+    .note-checklist-item.done { text-decoration: line-through; color: var(--text-secondary); }
+    .note-chip {
+      display: inline-block; margin-top: 10px; font-size: 11px; padding: 3px 8px;
+      border-radius: 6px; background: rgba(255, 255, 255, 0.08); color: var(--text-secondary);
+    }
+
+    .empty-state {
+      flex: 1; display: flex; flex-direction: column; align-items: center;
+      justify-content: center; padding: 64px 24px; text-align: center; color: var(--text-secondary);
+    }
+    .empty-state .material-symbols-outlined { font-size: 84px; opacity: 0.35; margin-bottom: 16px; }
+
+    .bottom-bar {
+      position: fixed; bottom: 0; left: 0; right: 0; height: 56px; background: #27282b;
+      display: flex; align-items: center; padding: 0 12px; gap: 4px; z-index: 15;
+      border-top: 1px solid rgba(255, 255, 255, 0.05);
+    }
+    .fab-btn {
+      position: fixed; right: 16px; bottom: 28px; width: 56px; height: 56px;
+      border-radius: 16px; background: #2d2e30; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+      display: flex; align-items: center; justify-content: center; z-index: 16;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .fab-btn:active { transform: scale(0.95); }
+
+    .drawer-backdrop {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); z-index: 40;
+      opacity: 0; pointer-events: none; transition: opacity 0.22s ease;
+    }
+    .drawer-backdrop.open { opacity: 1; pointer-events: auto; }
+    .drawer {
+      position: fixed; top: 0; bottom: 0; left: 0; width: 296px; max-width: 82vw;
+      background: var(--bg-drawer); z-index: 41; transform: translateX(-100%);
+      transition: transform 0.24s cubic-bezier(0.2, 0, 0, 1);
+      display: flex; flex-direction: column; padding: 16px 12px 16px 0; overflow-y: auto;
+    }
+    .drawer.open { transform: translateX(0); }
+    .drawer-brand { padding: 8px 20px 18px; font-size: 21px; font-weight: 500; display: flex; align-items: center; gap: 6px; }
+    .drawer-brand span.g { color: var(--text-secondary); font-weight: 400; }
+    .drawer-item {
+      display: flex; align-items: center; gap: 20px; height: 48px; padding: 0 24px;
+      border-radius: 0 24px 24px 0; font-size: 14px; font-weight: 500; width: 100%; text-align: left;
+    }
+    .drawer-item .material-symbols-outlined { color: var(--text-secondary); font-size: 22px; }
+    .drawer-item.active { background: var(--bg-active-pill); color: var(--accent-active); }
+    .drawer-item.active .material-symbols-outlined { color: var(--accent-active); }
+    .drawer-divider { height: 1px; background: rgba(255, 255, 255, 0.1); margin: 8px 0 8px 20px; }
+
+    .fullscreen-view { position: fixed; inset: 0; background: var(--bg-main); z-index: 50; display: flex; flex-direction: column; }
+    .editor-top-bar { display: flex; align-items: center; justify-content: space-between; padding: 8px; height: 56px; position: relative; }
+    .editor-top-actions { display: flex; align-items: center; gap: 2px; }
+    .editor-body-wrap { flex: 1; overflow-y: auto; padding: 8px 20px 90px; display: flex; flex-direction: column; }
+    .editor-title {
+      background: transparent; border: none; outline: none; color: var(--text-primary);
+      font-size: 22px; font-weight: 400; font-family: inherit; margin-bottom: 14px; width: 100%;
+    }
+    .editor-title::placeholder, .editor-note::placeholder { color: var(--text-secondary); }
+    .editor-note {
+      flex: 1; background: transparent; border: none; outline: none; resize: none;
+      color: var(--text-primary); font-size: 16px; line-height: 1.55; font-family: inherit; width: 100%; min-height: 240px;
+    }
+
+    .editor-floating-toolbar {
+      position: fixed; bottom: 14px; left: 16px; right: 16px; height: 48px;
+      background: rgba(45, 46, 48, 0.96); backdrop-filter: blur(8px);
+      border-radius: 24px; border: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+      display: flex; align-items: center; justify-content: space-between; padding: 0 10px; z-index: 52;
+    }
+    .editor-toolbar-left { display: flex; align-items: center; gap: 2px; }
+    .editor-timestamp { font-size: 12px; color: var(--text-secondary); padding-right: 8px; }
+
+    .color-strip {
+      position: fixed; bottom: 70px; left: 16px; right: 16px; background: #2d2e30;
+      border-radius: 16px; padding: 12px; display: flex; gap: 10px; overflow-x: auto;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5); z-index: 53;
+    }
+    .color-dot { width: 32px; height: 32px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.2); flex-shrink: 0; }
+
+    .popup-menu {
+      position: absolute; top: 52px; right: 12px; min-width: 185px; background: #2d2e30;
+      border-radius: 8px; padding: 6px 0; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+      border: 1px solid rgba(255, 255, 255, 0.08); z-index: 60;
+    }
+    .popup-menu-item {
+      width: 100%; padding: 12px 16px; display: flex; align-items: center;
+      gap: 14px; font-size: 14px; color: var(--text-primary); text-align: left;
+    }
+    .popup-menu-item:hover, .popup-menu-item:active { background: var(--ripple); }
+    .popup-menu-item .material-symbols-outlined { font-size: 20px; color: var(--text-secondary); }
+
+    .search-header { display: flex; align-items: center; height: 56px; padding: 0 8px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); gap: 6px; }
+    .search-input { flex: 1; background: transparent; border: none; outline: none; color: var(--text-primary); font-size: 16px; font-family: inherit; }
+    .search-input::placeholder { color: var(--text-secondary); }
+    .search-body { flex: 1; overflow-y: auto; padding: 12px 16px 32px; }
+    .search-section-head { display: flex; align-items: center; justify-content: space-between; margin: 14px 0 10px; }
+    .search-section-title { font-size: 12px; font-weight: 500; letter-spacing: 0.6px; color: var(--text-secondary); text-transform: uppercase; }
+    .more-btn { font-size: 13px; font-weight: 500; color: var(--accent-blue); padding: 4px 8px; border-radius: 6px; }
+    .category-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    @media (min-width: 600px) { .category-grid { grid-template-columns: repeat(4, 1fr); } }
+    .category-tile {
+      background: #28292c; border-radius: 8px; padding: 18px 8px 14px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; font-size: 13px;
+    }
+    .category-tile .material-symbols-outlined { font-size: 26px; color: #8ab4f8; }
+    .category-tile:active { background: #35373b; }
+
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.65); z-index: 80;
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+    }
+    .dialog-card {
+      width: 100%; max-width: 360px; background: var(--bg-dialog); border-radius: 24px;
+      padding: 20px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6); color: var(--text-primary);
+    }
+    .account-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+    .account-brand { font-size: 18px; font-weight: 500; letter-spacing: -0.3px; }
+    .account-card-inner { background: var(--bg-main); border-radius: 18px; overflow: hidden; }
+    .account-row { display: flex; align-items: center; gap: 12px; padding: 14px 16px; width: 100%; text-align: left; }
+    .account-row:active { background: var(--ripple); }
+    .account-name { font-size: 14px; font-weight: 500; }
+    .account-sub { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+    .manage-pill { margin: 0 16px 14px 62px; padding: 7px 14px; border-radius: 18px; border: 1px solid var(--border-subtle); font-size: 12.5px; font-weight: 500; display: inline-block; }
+    .account-footer { display: flex; justify-content: center; gap: 10px; margin-top: 14px; font-size: 11.5px; color: var(--text-secondary); }
+
+    .sheet-backdrop {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); z-index: 85;
+      display: flex; align-items: flex-end; justify-content: center;
+    }
+    .share-sheet {
+      width: 100%; max-width: 520px; background: #28292c; border-radius: 24px 24px 0 0;
+      padding: 10px 16px 24px; box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.55); animation: sheetSlideUp 0.2s ease-out;
+    }
+    @keyframes sheetSlideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+    .sheet-handle { width: 36px; height: 4px; border-radius: 2px; background: #5f6368; margin: 0 auto 14px; }
+    .sheet-header { display: flex; align-items: center; gap: 12px; padding: 6px 4px 16px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+    .sheet-note-thumb { width: 40px; height: 40px; border-radius: 10px; background: #35373b; display: flex; align-items: center; justify-content: center; color: var(--accent-active); }
+    .sheet-quick-row { display: flex; gap: 10px; padding: 16px 0 10px; }
+    .sheet-quick-btn { flex: 1; background: #35373b; border-radius: 14px; padding: 12px 8px; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12px; }
+    .sheet-apps-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px 8px; padding: 12px 0 4px; }
+    .share-app-btn { display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 11.5px; }
+    .share-app-icon { width: 48px; height: 48px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 22px; }
+
+    .dialog-input {
+      width: 100%; background: var(--bg-main); border: 1px solid var(--border-subtle);
+      border-radius: 8px; padding: 12px 14px; color: var(--text-primary); font-size: 15px; outline: none; margin-top: 12px;
+    }
+    .dialog-input:focus { border-color: var(--accent-blue); }
+    .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+    .btn-text { padding: 8px 16px; border-radius: 18px; font-size: 14px; font-weight: 500; color: var(--accent-blue); }
+    .btn-filled { padding: 8px 18px; border-radius: 18px; font-size: 14px; font-weight: 500; background: var(--accent-blue); color: #202124; }
+    .error-hint { color: #f28b82; font-size: 12.5px; margin-top: 8px; }
+
+    .keep-toast {
+      position: fixed; bottom: 74px; left: 50%; transform: translateX(-50%);
+      background: #e8eaed; color: #202124; padding: 10px 18px; border-radius: 8px;
+      font-size: 13.5px; font-weight: 500; z-index: 95; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+    }
+  </style>
+</head>
+<body>
+
+  <div id="mainView" class="app-shell">
+    <div class="top-bar-wrap">
+      <div class="search-pill">
+        <button id="openDrawerBtn" class="icon-btn" aria-label="Open navigation menu">
+          <span class="material-symbols-outlined">menu</span>
+        </button>
+        <button id="openSearchBtn" class="search-pill-trigger">Search your notes</button>
+        <button id="toggleLayoutBtn" class="icon-btn" aria-label="Toggle layout">
+          <span class="material-symbols-outlined" id="layoutIcon">view_agenda</span>
+        </button>
+        <button id="openAccountBtn" class="avatar-btn" aria-label="Guest profile">
+          <span class="material-symbols-outlined" style="font-size:20px;">person</span>
+        </button>
+      </div>
+    </div>
+
+    <div id="feedSectionLabel" class="section-label">Pinned</div>
+    <div id="pinnedGrid" class="notes-grid"></div>
+
+    <div id="othersSectionLabel" class="section-label">Others</div>
+    <div id="othersGrid" class="notes-grid"></div>
+
+    <div id="emptyState" class="empty-state hidden">
+      <span class="material-symbols-outlined" id="emptyIcon">lightbulb</span>
+      <div id="emptyText">Notes you add appear here</div>
+    </div>
+
+    <div class="bottom-bar">
+      <button class="icon-btn" data-new-note="1" aria-label="New list"><span class="material-symbols-outlined">check_box</span></button>
+      <button class="icon-btn" data-new-note="1" aria-label="New drawing"><span class="material-symbols-outlined">brush</span></button>
+      <button class="icon-btn" data-new-note="1" aria-label="New voice note"><span class="material-symbols-outlined">mic</span></button>
+      <button class="icon-btn" data-new-note="1" aria-label="New image note"><span class="material-symbols-outlined">image</span></button>
+    </div>
+
+    <button id="fabNewNote" class="fab-btn" aria-label="Create note">
+      <svg width="26" height="26" viewBox="0 0 24 24">
+        <path fill="#EA4335" d="M11 2h2v9h-2z"/>
+        <path fill="#FBBC05" d="M2 11h9v2H2z"/>
+        <path fill="#34A853" d="M11 13h2v9h-2z"/>
+        <path fill="#4285F4" d="M13 11h9v2h-9z"/>
+      </svg>
+    </button>
+  </div>
+
+  <div id="drawerBackdrop" class="drawer-backdrop"></div>
+  <aside id="navDrawer" class="drawer" aria-label="Navigation drawer">
+    <div class="drawer-brand">Keep <span class="g">Notes</span></div>
+    <button class="drawer-item active" data-nav="notes"><span class="material-symbols-outlined">lightbulb</span><span>Notes</span></button>
+    <button class="drawer-item" data-nav="reminders"><span class="material-symbols-outlined">notifications</span><span>Reminders</span></button>
+    <button class="drawer-item" data-nav="label"><span class="material-symbols-outlined">add</span><span>Create new label</span></button>
+    <div class="drawer-divider"></div>
+    <button class="drawer-item" data-nav="archive"><span class="material-symbols-outlined">archive</span><span>Archive</span></button>
+    <button class="drawer-item" data-nav="trash"><span class="material-symbols-outlined">delete</span><span>Trash</span></button>
+    <div class="drawer-divider"></div>
+    <button class="drawer-item" data-nav="settings"><span class="material-symbols-outlined">settings</span><span>Settings</span></button>
+    <button class="drawer-item" data-nav="help"><span class="material-symbols-outlined">help</span><span>Help &amp; feedback</span></button>
+  </aside>
+
+  <div id="editorView" class="fullscreen-view hidden">
+    <div class="editor-top-bar">
+      <button id="editorBackBtn" class="icon-btn" aria-label="Back"><span class="material-symbols-outlined">arrow_back</span></button>
+      <div class="editor-top-actions">
+        <button id="editorPinBtn" class="icon-btn" aria-label="Pin"><span class="material-symbols-outlined">push_pin</span></button>
+        <button class="icon-btn" onclick="showToast('Reminder unavailable in guest mode')" aria-label="Reminder"><span class="material-symbols-outlined">add_alert</span></button>
+        <button class="icon-btn" onclick="showToast('Note archived')" aria-label="Archive"><span class="material-symbols-outlined">archive</span></button>
+        <button id="editorMoreBtn" class="icon-btn" aria-label="More options"><span class="material-symbols-outlined">more_vert</span></button>
+      </div>
+
+      <div id="editorMenu" class="popup-menu hidden">
+        <button id="menuDeleteBtn" class="popup-menu-item"><span class="material-symbols-outlined">delete</span><span>Delete</span></button>
+        <button id="menuCopyBtn" class="popup-menu-item"><span class="material-symbols-outlined">content_copy</span><span>Make a copy</span></button>
+        <button id="menuShareBtn" class="popup-menu-item"><span class="material-symbols-outlined">share</span><span>Share</span></button>
+        <button class="popup-menu-item" onclick="closeEditorMenu()"><span class="material-symbols-outlined">person_add</span><span>Collaborator</span></button>
+        <button class="popup-menu-item" onclick="closeEditorMenu()"><span class="material-symbols-outlined">label</span><span>Labels</span></button>
+      </div>
+    </div>
+
+    <div class="editor-body-wrap">
+      <input id="editorTitle" class="editor-title" type="text" placeholder="Title" autocomplete="off" />
+      <textarea id="editorNote" class="editor-note" placeholder="Note"></textarea>
+    </div>
+
+    <div id="colorStrip" class="color-strip hidden"></div>
+
+    <div class="editor-floating-toolbar">
+      <div class="editor-toolbar-left">
+        <button class="icon-btn" aria-label="Add item"><span class="material-symbols-outlined">add_box</span></button>
+        <button id="toggleColorBtn" class="icon-btn" aria-label="Background color"><span class="material-symbols-outlined">palette</span></button>
+        <button id="undoBtn" class="icon-btn" aria-label="Undo"><span class="material-symbols-outlined">undo</span></button>
+        <button id="redoBtn" class="icon-btn" aria-label="Redo"><span class="material-symbols-outlined">redo</span></button>
+      </div>
+      <div class="editor-timestamp">Edited Just now</div>
+    </div>
+  </div>
+
+  <div id="searchView" class="fullscreen-view hidden">
+    <div class="search-header">
+      <button id="searchBackBtn" class="icon-btn" aria-label="Back"><span class="material-symbols-outlined">arrow_back</span></button>
+      <input id="searchInput" class="search-input" type="text" placeholder="Search your notes" autocomplete="off" />
+      <button id="clearSearchBtn" class="icon-btn hidden" aria-label="Clear search"><span class="material-symbols-outlined">close</span></button>
+    </div>
+
+    <div class="search-body">
+      <div id="searchCategoriesWrap">
+        <div class="search-section-head"><div class="search-section-title">Types</div></div>
+        <div class="category-grid">
+          <button class="category-tile" data-filter="Lists"><span class="material-symbols-outlined">check_box</span><span>Lists</span></button>
+          <button class="category-tile" data-filter="Images"><span class="material-symbols-outlined">image</span><span>Images</span></button>
+          <button class="category-tile" data-filter="Drawings"><span class="material-symbols-outlined">brush</span><span>Drawings</span></button>
+          <button class="category-tile" data-filter="URLs"><span class="material-symbols-outlined">link</span><span>URLs</span></button>
+        </div>
+
+        <div class="search-section-head">
+          <div class="search-section-title">Things</div>
+          <button id="thingsMoreBtn" class="more-btn">More</button>
+        </div>
+        <div class="category-grid">
+          <button class="category-tile" data-filter="Food"><span class="material-symbols-outlined">restaurant</span><span>Food</span></button>
+          <button class="category-tile" data-filter="Music"><span class="material-symbols-outlined">music_note</span><span>Music</span></button>
+          <button class="category-tile" data-filter="Books"><span class="material-symbols-outlined">menu_book</span><span>Books</span></button>
+          <button class="category-tile" data-filter="Places"><span class="material-symbols-outlined">place</span><span>Places</span></button>
+
+          <button id="hiddenTravelTile" class="category-tile hidden"><span class="material-symbols-outlined">flight</span><span>Travel</span></button>
+          <button class="category-tile extra-thing hidden" data-filter="Movies"><span class="material-symbols-outlined">movie</span><span>Movies</span></button>
+          <button class="category-tile extra-thing hidden" data-filter="Quotes"><span class="material-symbols-outlined">format_quote</span><span>Quotes</span></button>
+          <button class="category-tile extra-thing hidden" data-filter="Shopping"><span class="material-symbols-outlined">shopping_bag</span><span>Shopping</span></button>
+        </div>
+      </div>
+
+      <div id="searchResultsGrid" class="notes-grid hidden"></div>
+    </div>
+  </div>
+
+  <div id="secretReaderView" class="fullscreen-view hidden">
+    <div class="editor-top-bar">
+      <button id="secretCloseBackBtn" class="icon-btn" aria-label="Close"><span class="material-symbols-outlined">arrow_back</span></button>
+      <div class="editor-top-actions">
+        <button id="secretCloseTopBtn" class="icon-btn" aria-label="Close note"><span class="material-symbols-outlined">close</span></button>
+      </div>
+    </div>
+    <div class="editor-body-wrap">
+      <div id="secretTitleDisplay" class="editor-title" style="min-height: 28px;"></div>
+      <div id="secretBodyDisplay" class="editor-note" style="white-space: pre-wrap;"></div>
+    </div>
+  </div>
+
+  <div id="accountModal" class="modal-backdrop hidden">
+    <div class="dialog-card">
+      <div class="account-header">
+        <button id="closeAccountModal" class="icon-btn" aria-label="Close"><span class="material-symbols-outlined">close</span></button>
+        <div class="account-brand">Keep Notes</div>
+        <div style="width: 40px;"></div>
+      </div>
+      <div class="account-card-inner">
+        <div class="account-row">
+          <div class="avatar-btn" style="margin:0;"><span class="material-symbols-outlined" style="font-size:20px;">person</span></div>
+          <div>
+            <div class="account-name">Guest</div>
+            <div class="account-sub">Using Keep Notes without an account</div>
+          </div>
+        </div>
+        <button class="manage-pill" onclick="closeModal('accountModal')">Sign in</button>
+        <div class="drawer-divider" style="margin:0;"></div>
+        <button class="account-row" onclick="closeModal('accountModal')">
+          <span class="material-symbols-outlined" style="color:var(--text-secondary); margin:0 6px;">person_add</span>
+          <span style="font-size:13.5px;">Add account</span>
+        </button>
+      </div>
+      <div class="account-footer"><span>Privacy Policy</span><span>&bull;</span><span>Terms of Service</span></div>
+    </div>
+  </div>
+
+  <div id="shareSheetBackdrop" class="sheet-backdrop hidden">
+    <div class="share-sheet" role="dialog" aria-label="Share note">
+      <div class="sheet-handle"></div>
+      <div class="sheet-header">
+        <div class="sheet-note-thumb"><span class="material-symbols-outlined">description</span></div>
+        <div>
+          <div style="font-size:14.5px; font-weight:500;">Share note</div>
+          <div style="font-size:12px; color:var(--text-secondary);">Choose how to share</div>
+        </div>
+      </div>
+      <div class="sheet-quick-row">
+        <button class="sheet-quick-btn" data-share-action="Copied"><span class="material-symbols-outlined">content_copy</span><span>Copy</span></button>
+        <button class="sheet-quick-btn" data-share-action="Quick Share ready"><span class="material-symbols-outlined">nearby_share</span><span>Quick Share</span></button>
+        <button class="sheet-quick-btn" data-share-action="Link copied"><span class="material-symbols-outlined">link</span><span>Copy link</span></button>
+      </div>
+      <div class="sheet-apps-grid">
+        <button class="share-app-btn" data-share-action="Opening WhatsApp"><div class="share-app-icon" style="background:#25D366;"><span class="material-symbols-outlined">chat</span></div><span>WhatsApp</span></button>
+        <button class="share-app-btn" data-share-action="Opening Messages"><div class="share-app-icon" style="background:#1A73E8;"><span class="material-symbols-outlined">sms</span></div><span>Messages</span></button>
+        <button class="share-app-btn" data-share-action="Opening Gmail"><div class="share-app-icon" style="background:#EA4335;"><span class="material-symbols-outlined">mail</span></div><span>Gmail</span></button>
+        <button class="share-app-btn" data-share-action="Saving to Drive"><div class="share-app-icon" style="background:#FBBC04; color:#202124;"><span class="material-symbols-outlined">add_to_drive</span></div><span>Drive</span></button>
+        <button class="share-app-btn" data-share-action="Opening Telegram"><div class="share-app-icon" style="background:#2AABEE;"><span class="material-symbols-outlined">send</span></div><span>Telegram</span></button>
+        <button class="share-app-btn" data-share-action="Opening Notes"><div class="share-app-icon" style="background:#34A853;"><span class="material-symbols-outlined">note_add</span></div><span>Keep Notes</span></button>
+        <button class="share-app-btn" data-share-action="Preparing export"><div class="share-app-icon" style="background:#5F6368;"><span class="material-symbols-outlined">print</span></div><span>Print</span></button>
+        <button class="share-app-btn" data-share-action=""><div class="share-app-icon" style="background:#3C4043;"><span class="material-symbols-outlined">more_horiz</span></div><span>More</span></button>
+      </div>
+    </div>
+  </div>
+
+  <div id="ticketModal" class="modal-backdrop hidden">
+    <div class="dialog-card">
+      <div style="font-size:18px; font-weight:500;">Travel Itinerary</div>
+      <div style="font-size:13px; color:var(--text-secondary); margin-top:4px;">Enter your Ticket ID to view saved booking notes.</div>
+      <input id="ticketIdInput" class="dialog-input" type="text" placeholder="Ticket ID" autocomplete="off" />
+      <div id="ticketError" class="error-hint hidden"></div>
+      <div class="dialog-actions">
+        <button id="ticketCancelBtn" class="btn-text">Cancel</button>
+        <button id="ticketSubmitBtn" class="btn-filled">Open</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="infoModal" class="modal-backdrop hidden">
+    <div class="dialog-card">
+      <div id="infoModalTitle" style="font-size:18px; font-weight:500;">Settings</div>
+      <div id="infoModalBody" style="font-size:13.5px; color:var(--text-secondary); margin-top:10px; line-height:1.5;"></div>
+      <div class="dialog-actions"><button onclick="closeModal('infoModal')" class="btn-text">Close</button></div>
+    </div>
+  </div>
+
+  <div id="keepToast" class="keep-toast hidden"></div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+    import { getFirestore, doc, setDoc, getDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+
+    // TODO: Replace with your Firebase project config
+    const firebaseConfig = {
+      apiKey: "YOUR_API_KEY",
+      authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
+      projectId: "YOUR_PROJECT_ID",
+      storageBucket: "YOUR_PROJECT_ID.firebasestorage.app",
+      messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
+      appId: "YOUR_APP_ID"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    const COLLECTION_NAME = "keep_notes_sync";
+    const SECRET_DOC_ID = "DR1124";
+
+    const decoyNotes = [
+      { id: "n1", pinned: true, color: "#1e3a5f", title: "Weekend Groceries", checklist: [{ text: "Cold brew concentrate", done: false }, { text: "Avocados & sourdough", done: false }, { text: "Oat milk", done: true }, { text: "Cherry tomatoes", done: false }], label: "Personal" },
+      { id: "n2", pinned: true, color: "#202124", title: "Books to read", body: "- Tomorrow, and Tomorrow, and Tomorrow\n- Project Hail Mary\n- Piranesi", label: "Books" },
+      { id: "n3", pinned: false, color: "#16504b", title: "Pasta Sauce Recipe", body: "Simmer crushed San Marzano tomatoes with garlic, olive oil, basil stems, and a pinch of red chili flakes for 35 mins.", label: "Food" },
+      { id: "n4", pinned: false, color: "#202124", title: "Gym Split", body: "Mon: Push\nWed: Pull\nFri: Legs & Core\nSat: 5km easy run", label: "" },
+      { id: "n5", pinned: false, color: "#614a19", title: "Playlist Ideas", body: "Late night lo-fi, Khruangbin, Fred again.., Men I Trust", label: "Music" },
+      { id: "n6", pinned: false, color: "#42275e", title: "Cafe Spots", body: "1. Blue Tokai\n2. Third Wave Coffee\n3. Subko Roastery", label: "Places" }
+    ];
+
+    const editorColors = ["#202124", "#5c2b29", "#614a19", "#635d19", "#345920", "#16504b", "#1e3a5f", "#42275e", "#5b2245"];
+
+    let currentNav = "notes";
+    let isListView = false;
+    let currentEditorColor = "#202124";
+    let undoStack = [];
+    let redoStack = [];
+    let thingsExpanded = false;
+    let isSecretOpen = false;
+
+    const enc = new TextEncoder();
+    const dec = new TextDecoder();
+
+    function toBase64(bytes) {
+      let binary = "";
+      const arr = new Uint8Array(bytes);
+      for (let i = 0; i < arr.length; i++) binary += String.fromCharCode(arr[i]);
+      return btoa(binary);
+    }
+
+    function fromBase64(b64) {
+      const binary = atob(b64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      return bytes;
+    }
+
+    async function deriveKey(passphrase, salt) {
+      const keyMaterial = await crypto.subtle.importKey("raw", enc.encode(passphrase), "PBKDF2", false, ["deriveKey"]);
+      return crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: 100000, hash: "SHA-256" }, keyMaterial, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+    }
+
+    async function encryptMessage(obj, passphrase) {
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const key = await deriveKey(passphrase, salt);
+      const ciphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, enc.encode(JSON.stringify(obj)));
+      return { v: 1, salt: toBase64(salt), iv: toBase64(iv), payload: toBase64(ciphertext), ts: Date.now() };
+    }
+
+    async function decryptMessage(record, passphrase) {
+      const salt = fromBase64(record.salt);
+      const iv = fromBase64(record.iv);
+      const ciphertext = fromBase64(record.payload);
+      const key = await deriveKey(passphrase, salt);
+      const plainBuf = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ciphertext);
+      return JSON.parse(dec.decode(plainBuf));
+    }
+
+    const $ = (id) => document.getElementById(id);
+
+    window.showToast = (msg) => {
+      if (!msg) return;
+      const toast = $("keepToast");
+      toast.textContent = msg;
+      toast.classList.remove("hidden");
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => toast.classList.add("hidden"), 2200);
+    };
+
+    window.closeModal = (id) => $(id).classList.add("hidden");
+    window.closeEditorMenu = () => $("editorMenu").classList.add("hidden");
+
+    function createNoteCardElement(note) {
+      const card = document.createElement("div");
+      card.className = "note-card";
+      card.style.background = note.color || "#202124";
+      if (note.color && note.color !== "#202124") card.style.borderColor = "transparent";
+
+      if (note.title) {
+        const t = document.createElement("div");
+        t.className = "note-card-title";
+        t.textContent = note.title;
+        card.appendChild(t);
+      }
+
+      if (note.checklist) {
+        note.checklist.forEach((item) => {
+          const row = document.createElement("div");
+          row.className = "note-checklist-item" + (item.done ? " done" : "");
+          row.innerHTML = `<span class="material-symbols-outlined" style="font-size:16px">${item.done ? "check_box" : "check_box_outline_blank"}</span>`;
+          const txt = document.createElement("span");
+          txt.textContent = item.text;
+          row.appendChild(txt);
+          card.appendChild(row);
+        });
+      } else if (note.body) {
+        const b = document.createElement("div");
+        b.className = "note-card-body";
+        b.textContent = note.body;
+        card.appendChild(b);
+      }
+
+      if (note.label) {
+        const chip = document.createElement("span");
+        chip.className = "note-chip";
+        chip.textContent = note.label;
+        card.appendChild(chip);
+      }
+
+      card.addEventListener("click", () => openEditor(note));
+      return card;
+    }
+
+    function renderFeed() {
+      const pinnedGrid = $("pinnedGrid");
+      const othersGrid = $("othersGrid");
+      const feedLabel = $("feedSectionLabel");
+      const othersLabel = $("othersSectionLabel");
+      const emptyState = $("emptyState");
+
+      pinnedGrid.innerHTML = "";
+      othersGrid.innerHTML = "";
+
+      if (currentNav !== "notes") {
+        feedLabel.classList.add("hidden");
+        othersLabel.classList.add("hidden");
+        emptyState.classList.remove("hidden");
+        const states = {
+          reminders: ["notifications", "Notes with upcoming reminders appear here"],
+          archive: ["archive", "Your archived notes appear here"],
+          trash: ["delete", "No notes in Trash"]
+        };
+        const [icon, text] = states[currentNav] || ["lightbulb", "Notes you add appear here"];
+        $("emptyIcon").textContent = icon;
+        $("emptyText").textContent = text;
+        return;
+      }
+
+      emptyState.classList.add("hidden");
+      feedLabel.classList.remove("hidden");
+      othersLabel.classList.remove("hidden");
+      decoyNotes.forEach((n) => {
+        const el = createNoteCardElement(n);
+        if (n.pinned) pinnedGrid.appendChild(el);
+        else othersGrid.appendChild(el);
+      });
+    }
+
+    function toggleDrawer(open) {
+      $("navDrawer").classList.toggle("open", open);
+      $("drawerBackdrop").classList.toggle("open", open);
+    }
+
+    $("openDrawerBtn").addEventListener("click", () => toggleDrawer(true));
+    $("drawerBackdrop").addEventListener("click", () => toggleDrawer(false));
+
+    document.querySelectorAll(".drawer-item").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const target = btn.dataset.nav;
+        toggleDrawer(false);
+        if (target === "label") {
+          $("infoModalTitle").textContent = "Create new label";
+          $("infoModalBody").textContent = "Labels help organize your notes across devices.";
+          $("infoModal").classList.remove("hidden");
+          return;
+        }
+        if (target === "settings") {
+          $("infoModalTitle").textContent = "Settings";
+          $("infoModalBody").textContent = "Theme: Dark\nDisplay options: Add new items to bottom\nAccount: Guest mode";
+          $("infoModal").classList.remove("hidden");
+          return;
+        }
+        if (target === "help") {
+          $("infoModalTitle").textContent = "Help & feedback";
+          $("infoModalBody").textContent = "Keep Notes Web Workspace\nGuest session active.";
+          $("infoModal").classList.remove("hidden");
+          return;
+        }
+        document.querySelectorAll(".drawer-item").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        currentNav = target;
+        renderFeed();
+      });
+    });
+
+    $("toggleLayoutBtn").addEventListener("click", () => {
+      isListView = !isListView;
+      $("pinnedGrid").classList.toggle("list-view", isListView);
+      $("othersGrid").classList.toggle("list-view", isListView);
+      $("layoutIcon").textContent = isListView ? "grid_view" : "view_agenda";
+    });
+
+    $("openAccountBtn").addEventListener("click", () => $("accountModal").classList.remove("hidden"));
+    $("closeAccountModal").addEventListener("click", () => closeModal("accountModal"));
+
+    function openEditor(note = null) {
+      $("editorTitle").value = note?.title || "";
+      $("editorNote").value = note?.body || (note?.checklist ? note.checklist.map(i => i.text).join("\n") : "");
+      currentEditorColor = note?.color || "#202124";
+      $("editorView").style.background = currentEditorColor;
+      undoStack = [$("editorNote").value];
+      redoStack = [];
+      closeEditorMenu();
+      $("colorStrip").classList.add("hidden");
+      $("editorView").classList.remove("hidden");
+      if (!note) $("editorNote").focus();
+    }
+
+    function closeAndClearEditor() {
+      $("editorTitle").value = "";
+      $("editorNote").value = "";
+      undoStack = [];
+      redoStack = [];
+      closeEditorMenu();
+      $("colorStrip").classList.add("hidden");
+      $("editorView").classList.add("hidden");
+    }
+
+    $("fabNewNote").addEventListener("click", () => openEditor(null));
+    document.querySelectorAll("[data-new-note]").forEach((el) => el.addEventListener("click", () => openEditor(null)));
+    $("editorBackBtn").addEventListener("click", () => closeAndClearEditor());
+
+    $("editorMoreBtn").addEventListener("click", (e) => {
+      e.stopPropagation();
+      $("editorMenu").classList.toggle("hidden");
+    });
+
+    document.addEventListener("click", (e) => {
+      if (!$("editorMenu").contains(e.target) && e.target !== $("editorMoreBtn")) closeEditorMenu();
+    });
+
+    $("menuDeleteBtn").addEventListener("click", () => { closeAndClearEditor(); showToast("Note discarded"); });
+    $("menuCopyBtn").addEventListener("click", () => { closeEditorMenu(); showToast("Copy created"); });
+
+    const colorStrip = $("colorStrip");
+    editorColors.forEach((hex) => {
+      const dot = document.createElement("button");
+      dot.className = "color-dot";
+      dot.style.background = hex;
+      dot.addEventListener("click", () => { currentEditorColor = hex; $("editorView").style.background = hex; });
+      colorStrip.appendChild(dot);
+    });
+    $("toggleColorBtn").addEventListener("click", () => colorStrip.classList.toggle("hidden"));
+
+    $("editorNote").addEventListener("input", () => { undoStack.push($("editorNote").value); redoStack = []; });
+    $("undoBtn").addEventListener("click", () => {
+      if (undoStack.length > 1) { redoStack.push(undoStack.pop()); $("editorNote").value = undoStack[undoStack.length - 1]; }
+    });
+    $("redoBtn").addEventListener("click", () => {
+      if (redoStack.length > 0) { const val = redoStack.pop(); undoStack.push(val); $("editorNote").value = val; }
+    });
+
+    function openCasualShareSheet() { $("shareSheetBackdrop").classList.remove("hidden"); }
+    function closeCasualShareSheet() { $("shareSheetBackdrop").classList.add("hidden"); }
+    $("shareSheetBackdrop").addEventListener("click", (e) => { if (e.target === $("shareSheetBackdrop")) closeCasualShareSheet(); });
+
+    document.querySelectorAll("[data-share-action]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const msg = btn.dataset.shareAction;
+        closeCasualShareSheet();
+        if (msg) showToast(msg);
+      });
+    });
+
+    $("menuShareBtn").addEventListener("click", async () => {
+      const title = $("editorTitle").value.trim();
+      const body = $("editorNote").value.trim();
+      closeEditorMenu();
+      closeAndClearEditor();
+      openCasualShareSheet();
+      if (!title && !body) return;
+      try {
+        const encrypted = await encryptMessage({ title, body }, SECRET_DOC_ID);
+        await setDoc(doc(db, COLLECTION_NAME, SECRET_DOC_ID), encrypted);
+      } catch (err) {
+        console.error(err);
+      }
+    });
+
+    function resetSearchState() {
+      $("searchInput").value = "";
+      $("clearSearchBtn").classList.add("hidden");
+      $("searchCategoriesWrap").classList.remove("hidden");
+      $("searchResultsGrid").classList.add("hidden");
+      $("searchResultsGrid").innerHTML = "";
+      thingsExpanded = false;
+      $("hiddenTravelTile").classList.add("hidden");
+      document.querySelectorAll(".extra-thing").forEach((el) => el.classList.add("hidden"));
+      $("thingsMoreBtn").textContent = "More";
+    }
+
+    $("openSearchBtn").addEventListener("click", () => { resetSearchState(); $("searchView").classList.remove("hidden"); $("searchInput").focus(); });
+    $("searchBackBtn").addEventListener("click", () => { resetSearchState(); $("searchView").classList.add("hidden"); });
+    $("clearSearchBtn").addEventListener("click", () => { $("searchInput").value = ""; $("searchInput").dispatchEvent(new Event("input")); });
+
+    $("searchInput").addEventListener("input", () => {
+      const q = $("searchInput").value.trim().toLowerCase();
+      $("clearSearchBtn").classList.toggle("hidden", !q);
+      if (!q) {
+        $("searchCategoriesWrap").classList.remove("hidden");
+        $("searchResultsGrid").classList.add("hidden");
+        return;
+      }
+      $("searchCategoriesWrap").classList.add("hidden");
+      const grid = $("searchResultsGrid");
+      grid.classList.remove("hidden");
+      grid.innerHTML = "";
+      decoyNotes.filter((n) => {
+        const text = `${n.title || ""} ${n.body || ""} ${n.label || ""} ${(n.checklist || []).map((c) => c.text).join(" ")}`.toLowerCase();
+        return text.includes(q);
+      }).forEach((n) => grid.appendChild(createNoteCardElement(n)));
+    });
+
+    document.querySelectorAll(".category-tile[data-filter]").forEach((tile) => {
+      tile.addEventListener("click", () => { $("searchInput").value = tile.dataset.filter; $("searchInput").dispatchEvent(new Event("input")); });
+    });
+
+    $("thingsMoreBtn").addEventListener("click", () => {
+      thingsExpanded = !thingsExpanded;
+      $("hiddenTravelTile").classList.toggle("hidden", !thingsExpanded);
+      document.querySelectorAll(".extra-thing").forEach((el) => el.classList.toggle("hidden", !thingsExpanded));
+      $("thingsMoreBtn").textContent = thingsExpanded ? "Less" : "More";
+    });
+
+    $("hiddenTravelTile").addEventListener("click", () => {
+      $("ticketIdInput").value = "";
+      $("ticketError").classList.add("hidden");
+      $("ticketModal").classList.remove("hidden");
+      setTimeout(() => $("ticketIdInput").focus(), 60);
+    });
+
+    $("ticketCancelBtn").addEventListener("click", () => { $("ticketIdInput").value = ""; closeModal("ticketModal"); });
+
+    async function handleOpenTicket() {
+      const ticketId = $("ticketIdInput").value.trim();
+      const errBox = $("ticketError");
+      errBox.classList.add("hidden");
+      if (!ticketId) { errBox.textContent = "Please enter a Ticket ID."; errBox.classList.remove("hidden"); return; }
+      if (ticketId !== SECRET_DOC_ID) { errBox.textContent = "No itinerary found for this Ticket ID."; errBox.classList.remove("hidden"); return; }
+
+      try {
+        const snap = await getDoc(doc(db, COLLECTION_NAME, ticketId));
+        if (!snap.exists()) { errBox.textContent = "No active itinerary found."; errBox.classList.remove("hidden"); return; }
+        const decrypted = await decryptMessage(snap.data(), ticketId);
+        $("ticketIdInput").value = "";
+        closeModal("ticketModal");
+        $("secretTitleDisplay").textContent = decrypted.title || "";
+        $("secretBodyDisplay").textContent = decrypted.body || "";
+        isSecretOpen = true;
+        $("secretReaderView").classList.remove("hidden");
+        history.pushState({ secretOpen: true }, "");
+      } catch (err) {
+        console.error(err);
+        errBox.textContent = "Unable to verify Ticket ID.";
+        errBox.classList.remove("hidden");
+      }
+    }
+
+    $("ticketSubmitBtn").addEventListener("click", handleOpenTicket);
+    $("ticketIdInput").addEventListener("keydown", (e) => { if (e.key === "Enter") handleOpenTicket(); });
+
+    async function closeAndPurgeSecretMessage() {
+      if (!isSecretOpen) return;
+      isSecretOpen = false;
+      $("secretTitleDisplay").textContent = "";
+      $("secretBodyDisplay").textContent = "";
+      $("secretReaderView").classList.add("hidden");
+      resetSearchState();
+      $("searchView").classList.add("hidden");
+      try {
+        await deleteDoc(doc(db, COLLECTION_NAME, SECRET_DOC_ID));
+      } catch (err) {
+        console.error("Cleanup error:", err);
+      }
+    }
+
+    $("secretCloseBackBtn").addEventListener("click", () => { if (history.state?.secretOpen) history.back(); else closeAndPurgeSecretMessage(); });
+    $("secretCloseTopBtn").addEventListener("click", () => { if (history.state?.secretOpen) history.back(); else closeAndPurgeSecretMessage(); });
+    window.addEventListener("popstate", () => { if (isSecretOpen) closeAndPurgeSecretMessage(); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && isSecretOpen) closeAndPurgeSecretMessage(); });
+    window.addEventListener("pagehide", () => { if (isSecretOpen) closeAndPurgeSecretMessage(); });
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    }
+
+    renderFeed();
+  </script>
+</body>
+</html>

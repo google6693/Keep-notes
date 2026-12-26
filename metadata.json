@@ -1,0 +1,6 @@
+{
+  "name": "Keep Notes",
+  "description": "A dark-mode installable notes app with checklists, labels, color coding, search filters, and encrypted note sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
