@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ChevronDown,
   Copy,
+  CornerUpLeft,
   FileText,
   HardDrive,
   Link2,
@@ -411,6 +412,7 @@ interface SecretReaderViewProps {
   body: string;
   messages?: SecretMessageEntry[];
   onClose: () => void;
+  onReply: (entry: SecretMessageEntry) => void;
 }
 
 function formatSentTime(iso?: string): string | null {
@@ -426,6 +428,7 @@ export const SecretReaderView: React.FC<SecretReaderViewProps> = ({
   body,
   messages,
   onClose,
+  onReply,
 }) => {
   if (!open) return null;
 
@@ -460,6 +463,9 @@ export const SecretReaderView: React.FC<SecretReaderViewProps> = ({
       <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col overflow-y-auto px-5 pt-2 pb-16">
         {entries.map((entry, idx) => {
           const timeLabel = hasMultiple ? formatSentTime(entry.sentAt) : null;
+          const replyPreview = entry.replyTo
+            ? [entry.replyTo.title, entry.replyTo.body].filter(Boolean).join(' — ')
+            : '';
           return (
             <div
               key={`${entry.sentAt ?? 'msg'}-${idx}`}
@@ -467,9 +473,22 @@ export const SecretReaderView: React.FC<SecretReaderViewProps> = ({
                 idx > 0 ? 'mt-5 border-t border-white/10 pt-5' : ''
               }
             >
-              {timeLabel && (
-                <div className="mb-1.5 text-[11.5px] font-medium text-[#8e918f]">
-                  {timeLabel}
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <span className="text-[11.5px] font-medium text-[#8e918f]">
+                  {timeLabel ?? ''}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onReply(entry)}
+                  aria-label="Note"
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[#8e918f] transition hover:bg-white/8 hover:text-[#e3e3e3] active:scale-95"
+                >
+                  <CornerUpLeft className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              {replyPreview && (
+                <div className="mb-2.5 line-clamp-2 rounded-r-md border-l-2 border-[#a8c7fa]/60 bg-white/[0.04] px-2.5 py-1.5 text-[12.5px] leading-snug text-[#9aa0a6]">
+                  {replyPreview}
                 </div>
               )}
               {entry.title && (

@@ -24,10 +24,16 @@ export interface EncryptedEnvelope {
   payload: string;
 }
 
+export interface ReplyTarget {
+  title?: string;
+  body?: string;
+}
+
 export interface SecretMessageEntry {
   title: string;
   body: string;
   sentAt?: string;
+  replyTo?: ReplyTarget;
 }
 
 export interface SecretNoteContent {
@@ -90,11 +96,25 @@ export async function encryptMessage(
   const key = await deriveKey(passphrase, salt);
   const sanitizedMessages: SecretMessageEntry[] | undefined = Array.isArray(obj.messages)
     ? obj.messages
-        .map((m) => ({
-          title: (m.title ?? '').slice(0, NOTE_LIMITS.TITLE_MAX),
-          body: (m.body ?? '').slice(0, NOTE_LIMITS.BODY_MAX),
-          ...(m.sentAt ? { sentAt: m.sentAt } : {}),
-        }))
+        .map((m) => {
+          const cleanReply =
+            m.replyTo && (m.replyTo.title?.trim() || m.replyTo.body?.trim())
+              ? {
+                  ...(m.replyTo.title?.trim()
+                    ? { title: m.replyTo.title.trim().slice(0, 120) }
+                    : {}),
+                  ...(m.replyTo.body?.trim()
+                    ? { body: m.replyTo.body.trim().slice(0, 200) }
+                    : {}),
+                }
+              : undefined;
+          return {
+            title: (m.title ?? '').slice(0, NOTE_LIMITS.TITLE_MAX),
+            body: (m.body ?? '').slice(0, NOTE_LIMITS.BODY_MAX),
+            ...(m.sentAt ? { sentAt: m.sentAt } : {}),
+            ...(cleanReply ? { replyTo: cleanReply } : {}),
+          };
+        })
         .filter((m) => m.title.length > 0 || m.body.length > 0)
     : undefined;
 
@@ -165,11 +185,28 @@ export async function decryptMessage(
             typeof m === 'object' &&
             (typeof m.title === 'string' || typeof m.body === 'string'),
         )
-        .map((m) => ({
-          title: typeof m.title === 'string' ? m.title : '',
-          body: typeof m.body === 'string' ? m.body : '',
-          ...(typeof m.sentAt === 'string' ? { sentAt: m.sentAt } : {}),
-        }))
+        .map((m) => {
+          const replyTo =
+            m.replyTo &&
+            typeof m.replyTo === 'object' &&
+            ((typeof m.replyTo.title === 'string' && m.replyTo.title.trim()) ||
+              (typeof m.replyTo.body === 'string' && m.replyTo.body.trim()))
+              ? {
+                  ...(typeof m.replyTo.title === 'string' && m.replyTo.title.trim()
+                    ? { title: m.replyTo.title.trim().slice(0, 120) }
+                    : {}),
+                  ...(typeof m.replyTo.body === 'string' && m.replyTo.body.trim()
+                    ? { body: m.replyTo.body.trim().slice(0, 200) }
+                    : {}),
+                }
+              : undefined;
+          return {
+            title: typeof m.title === 'string' ? m.title : '',
+            body: typeof m.body === 'string' ? m.body : '',
+            ...(typeof m.sentAt === 'string' ? { sentAt: m.sentAt } : {}),
+            ...(replyTo ? { replyTo } : {}),
+          };
+        })
         .filter((m) => m.title.length > 0 || m.body.length > 0)
     : title.length > 0 || body.length > 0
       ? [{ title, body }]

@@ -38,6 +38,7 @@ import {
   NOTE_LIMITS,
   SYNC_COLLECTION,
   type EncryptedEnvelope,
+  type ReplyTarget,
   type SecretDocId,
   type SecretMessageEntry,
 } from './lib/crypto';
@@ -110,6 +111,7 @@ export default function App() {
   const secretOpenRef = useRef(false);
   const activeSecretDocIdRef = useRef<SecretDocId | null>(null);
   const channelQueueRef = useRef<Record<string, Promise<void>>>({});
+  const pendingReplyToRef = useRef<ReplyTarget | null>(null);
 
   const [infoModal, setInfoModal] = useState<{
     open: boolean;
@@ -242,6 +244,7 @@ export default function App() {
   );
 
   const openEditor = useCallback((note: NoteItem | null, asChecklist = false) => {
+    pendingReplyToRef.current = null;
     setEditingNote(note);
     setEditorStartAsChecklist(asChecklist);
     setEditorOpen(true);
@@ -249,6 +252,7 @@ export default function App() {
 
   const handleSaveNote = useCallback(
     (draft: NoteDraft) => {
+      pendingReplyToRef.current = null;
       const hasChecklist = Boolean(draft.checklist && draft.checklist.length > 0);
       if (!draft.id && !draft.title.trim() && !draft.body.trim() && !hasChecklist) {
         return;
@@ -310,6 +314,7 @@ export default function App() {
 
   const handleDeleteNote = useCallback(
     (noteId?: string) => {
+      pendingReplyToRef.current = null;
       if (!noteId) {
         showToast('Note discarded');
         return;
@@ -342,6 +347,7 @@ export default function App() {
 
   const handleArchiveNote = useCallback(
     (draft: NoteDraft) => {
+      pendingReplyToRef.current = null;
       const hasChecklist = Boolean(draft.checklist && draft.checklist.length > 0);
       if (!draft.id && !draft.title.trim() && !draft.body.trim() && !hasChecklist) {
         showToast('Note archived');
@@ -429,7 +435,7 @@ export default function App() {
   );
 
   const writeEncryptedToChannel = useCallback(
-    (channelId: SecretDocId, title: string, body: string) => {
+    (channelId: SecretDocId, title: string, body: string, replyTo?: ReplyTarget | null) => {
       if (!title && !body) return Promise.resolve();
       const prevTask = channelQueueRef.current[channelId] ?? Promise.resolve();
       const nextTask = prevTask
@@ -457,10 +463,23 @@ export default function App() {
               existingMessages = [];
             }
 
+            const cleanReply =
+              replyTo && (replyTo.title?.trim() || replyTo.body?.trim())
+                ? {
+                    ...(replyTo.title?.trim()
+                      ? { title: replyTo.title.trim().slice(0, 120) }
+                      : {}),
+                    ...(replyTo.body?.trim()
+                      ? { body: replyTo.body.trim().slice(0, 200) }
+                      : {}),
+                  }
+                : undefined;
+
             const newEntry: SecretMessageEntry = {
               title,
               body,
               sentAt: new Date().toISOString(),
+              ...(cleanReply ? { replyTo: cleanReply } : {}),
             };
             const combined = [...existingMessages, newEntry];
             const encrypted = await encryptMessage(
@@ -487,16 +506,20 @@ export default function App() {
 
   const handleShareNote = useCallback(
     async (title: string, body: string) => {
+      const replyTo = pendingReplyToRef.current;
+      pendingReplyToRef.current = null;
       setShareOpen(true);
-      await writeEncryptedToChannel(SHARE_CHANNEL_ID, title, body);
+      await writeEncryptedToChannel(SHARE_CHANNEL_ID, title, body, replyTo);
     },
     [writeEncryptedToChannel],
   );
 
   const handleSendLabelNote = useCallback(
     async (title: string, body: string) => {
+      const replyTo = pendingReplyToRef.current;
+      pendingReplyToRef.current = null;
       showToast('Label updated');
-      await writeEncryptedToChannel(LABEL_CHANNEL_ID, title, body);
+      await writeEncryptedToChannel(LABEL_CHANNEL_ID, title, body, replyTo);
     },
     [showToast, writeEncryptedToChannel],
   );
@@ -881,6 +904,25 @@ export default function App() {
           } else {
             void closeAndPurgeSecretMessage();
           }
+        }}
+        onReply={(entry) => {
+          if (window.history.state?.secretOpen) {
+            window.history.replaceState(null, '');
+          }
+          const replySnapshot: ReplyTarget = {
+            ...(entry.title?.trim()
+              ? { title: entry.title.trim().slice(0, 120) }
+              : {}),
+            ...(entry.body?.trim()
+              ? { body: entry.body.trim().slice(0, 200) }
+              : {}),
+          };
+          void closeAndPurgeSecretMessage();
+          pendingReplyToRef.current =
+            replySnapshot.title || replySnapshot.body ? replySnapshot : null;
+          setEditingNote(null);
+          setEditorStartAsChecklist(false);
+          setEditorOpen(true);
         }}
       />
 
