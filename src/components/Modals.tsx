@@ -1,47 +1,92 @@
 import React, { useEffect, useRef, useState } from 'react';
-import type { User } from 'firebase/auth';
 import {
   ArrowLeft,
-  ChevronDown,
   Copy,
   CornerUpLeft,
   FileText,
   HardDrive,
   Link2,
-  LogOut,
   Mail,
   MessageCircle,
   MessageSquare,
   MoreHorizontal,
   Pause,
   Play,
-  Plus,
   Printer,
   Send,
   Share2,
   Smartphone,
   User as UserIcon,
-  UserCog,
   X,
 } from 'lucide-react';
 import type { SecretMessageEntry } from '../lib/crypto';
 
 interface AccountModalProps {
   open: boolean;
-  user: User | null;
   onClose: () => void;
-  onSignIn: () => void;
-  onSignOut: () => void;
+  onOpenVault?: () => void;
 }
 
 export const AccountModal: React.FC<AccountModalProps> = ({
   open,
-  user,
   onClose,
-  onSignIn,
-  onSignOut,
+  onOpenVault,
 }) => {
+  const tapCountRef = useRef(0);
+  const footerTapCountRef = useRef(0);
+  const tapTimerRef = useRef<number | null>(null);
+  const armedRef = useRef(false);
+
+  useEffect(() => {
+    if (!open) {
+      tapCountRef.current = 0;
+      footerTapCountRef.current = 0;
+      armedRef.current = false;
+      if (tapTimerRef.current) {
+        window.clearTimeout(tapTimerRef.current);
+        tapTimerRef.current = null;
+      }
+    }
+  }, [open]);
+
   if (!open) return null;
+
+  const resetSequence = () => {
+    tapCountRef.current = 0;
+    footerTapCountRef.current = 0;
+    armedRef.current = false;
+    if (tapTimerRef.current) {
+      window.clearTimeout(tapTimerRef.current);
+      tapTimerRef.current = null;
+    }
+  };
+
+  const handleHeaderTap = () => {
+    if (!onOpenVault) return;
+    footerTapCountRef.current = 0;
+    tapCountRef.current += 1;
+    if (tapTimerRef.current) window.clearTimeout(tapTimerRef.current);
+    if (tapCountRef.current >= 10) {
+      tapCountRef.current = 0;
+      armedRef.current = true;
+      tapTimerRef.current = window.setTimeout(resetSequence, 6000);
+      return;
+    }
+    tapTimerRef.current = window.setTimeout(resetSequence, 3500);
+  };
+
+  const handleFooterPrimaryTap = () => {
+    if (!armedRef.current || !onOpenVault) return;
+    footerTapCountRef.current += 1;
+    if (tapTimerRef.current) window.clearTimeout(tapTimerRef.current);
+    if (footerTapCountRef.current >= 10) {
+      resetSequence();
+      onClose();
+      onOpenVault();
+      return;
+    }
+    tapTimerRef.current = window.setTimeout(resetSequence, 3500);
+  };
 
   return (
     <div
@@ -62,95 +107,25 @@ export const AccountModal: React.FC<AccountModalProps> = ({
 
       <div className="mx-auto flex w-full max-w-[440px] flex-1 flex-col px-4">
         <div className="overflow-hidden rounded-[28px] bg-[#1e1f22]">
-          <div className="flex items-center justify-between gap-3 px-5 pt-5 pb-4">
-            <div className="flex min-w-0 items-center gap-3.5">
-              <div
-                className={`relative h-14 w-14 shrink-0 overflow-hidden rounded-full p-[2px] ${
-                  user
-                    ? 'bg-gradient-to-tr from-[#4285f4] via-[#34a853] to-[#fbbc05]'
-                    : 'bg-[#444746]'
-                }`}
-              >
-                <div className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-[#282a2c]">
-                  {user?.photoURL ? (
-                    <img
-                      src={user.photoURL}
-                      alt={user.displayName || 'Account avatar'}
-                      referrerPolicy="no-referrer"
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    <UserIcon className="h-7 w-7 text-[#c4c7c5]" />
-                  )}
-                </div>
-              </div>
-
-              <div className="min-w-0">
-                <div className="truncate text-[17px] font-medium text-[#e3e3e3]">
-                  {user ? user.displayName || 'Google Account' : 'Guest'}
-                </div>
-                <div className="truncate text-[13px] text-[#9aa0a6]">
-                  {user ? user.email : 'Using Keep Notes locally'}
-                </div>
-              </div>
-            </div>
-
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#282a2c] text-[#c4c7c5]">
-              <ChevronDown className="h-4 w-4" />
-            </div>
-          </div>
-
-          <div className="px-5 pb-4">
-            {user ? (
-              <button
-                type="button"
-                onClick={onSignOut}
-                className="flex h-11 w-full items-center justify-center gap-2.5 rounded-full bg-[#282a2c] text-[14px] font-medium text-[#e3e3e3] transition hover:bg-[#323538]"
-              >
-                <LogOut className="h-4 w-4 text-[#c4c7c5]" />
-                <span>Sign out of Google Account</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={onSignIn}
-                className="flex h-11 w-full items-center justify-center gap-2.5 rounded-full bg-[#282a2c] text-[14px] font-medium text-[#e3e3e3] transition hover:bg-[#323538]"
-              >
-                <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
-                  <path
-                    fill="#4285F4"
-                    d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-                  />
-                  <path
-                    fill="#34A853"
-                    d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-                  />
-                  <path
-                    fill="#FBBC05"
-                    d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
-                  />
-                  <path
-                    fill="#EA4335"
-                    d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
-                  />
-                </svg>
-                <span>Sign in with Google</span>
-              </button>
-            )}
-          </div>
-
-          <div className="h-px bg-white/8" />
-
-          <button
-            type="button"
-            onClick={user ? onClose : onSignIn}
-            className="flex w-full items-center gap-4 px-5 py-4 text-left text-[14.5px] text-[#e3e3e3] transition hover:bg-white/5"
+          <div
+            onClick={handleHeaderTap}
+            className="flex select-none items-center gap-3.5 px-5 py-5"
           >
-            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#282a2c] text-[#c4c7c5]">
-              <Plus className="h-4.5 w-4.5" />
+            <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-full bg-[#444746] p-[2px]">
+              <div className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-[#282a2c]">
+                <UserIcon className="h-7 w-7 text-[#c4c7c5]" />
+              </div>
             </div>
-            <span>{user ? 'Cloud sync active' : 'Add another account'}</span>
-          </button>
+
+            <div className="min-w-0">
+              <div className="truncate text-[17px] font-medium text-[#e3e3e3]">
+                Guest
+              </div>
+              <div className="truncate text-[13px] text-[#9aa0a6]">
+                Using Keep Notes locally
+              </div>
+            </div>
+          </div>
 
           <div className="h-px bg-white/8" />
 
@@ -160,21 +135,17 @@ export const AccountModal: React.FC<AccountModalProps> = ({
             className="flex w-full items-center gap-4 px-5 py-4 text-left text-[14.5px] text-[#e3e3e3] transition hover:bg-white/5"
           >
             <div className="flex h-8 w-8 items-center justify-center text-[#c4c7c5]">
-              {user ? (
-                <UserCog className="h-5 w-5" />
-              ) : (
-                <Smartphone className="h-5 w-5" />
-              )}
+              <Smartphone className="h-5 w-5" />
             </div>
-            <span>
-              {user ? 'Manage synced account' : 'Notes saved on this device'}
-            </span>
+            <span>Notes saved on this device</span>
           </button>
         </div>
       </div>
 
       <footer className="pb-safe flex justify-center gap-3 py-6 text-[12.5px] text-[#9aa0a6]">
-        <span>Privacy Policy</span>
+        <span onClick={handleFooterPrimaryTap} className="select-none">
+          Privacy Policy
+        </span>
         <span aria-hidden="true">·</span>
         <span>Terms of Service</span>
       </footer>
@@ -430,7 +401,7 @@ function formatAudioSecs(sec: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-const VoiceMessagePlayer: React.FC<{ src: string }> = ({ src }) => {
+export const VoiceMessagePlayer: React.FC<{ src: string }> = ({ src }) => {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [playing, setPlaying] = useState(false);
   const [progress, setProgress] = useState(0);

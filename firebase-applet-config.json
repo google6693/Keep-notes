@@ -3,10 +3,10 @@
   "appId": "1:1097834977965:web:603b32e2cc3a8e23afc424",
   "apiKey": "AIzaSyC0P5bT7iNmebT0W78sLWku7aMmCgy4h58",
   "authDomain": "uplifted-essence-fgt36.firebaseapp.com",
-  "firestoreDatabaseId": "ai-studio-1193de4f-5b9e-486f-8200-765b6858dba5",
   "storageBucket": "uplifted-essence-fgt36.firebasestorage.app",
   "messagingSenderId": "1097834977965",
   "measurementId": "",
   "oAuthClientId": "1097834977965-btntrut9t9f15d8haunnjdnasl4074tj.apps.googleusercontent.com",
-  "recaptchaSiteKey": ""
+  "recaptchaSiteKey": "",
+  "firestoreDatabaseId": "ai-studio-1193de4f-5b9e-486f-8200-765b6858dba5"
 }

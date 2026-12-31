@@ -1,18 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
-  collection,
   deleteDoc,
   doc,
   getDoc,
-  getDocs,
-  limit,
   onSnapshot,
-  query,
   serverTimestamp,
   setDoc,
-  updateDoc,
-  where,
 } from 'firebase/firestore';
 import {
   Archive,
@@ -36,7 +29,6 @@ import {
   decryptMessage,
   encryptMessage,
   isSecretDocId,
-  NOTE_LIMITS,
   SYNC_COLLECTION,
   type EncryptedEnvelope,
   type ReplyTarget,
@@ -44,12 +36,9 @@ import {
   type SecretMessageEntry,
 } from './lib/crypto';
 import {
-  auth,
   db,
   handleFirestoreError,
   OperationType,
-  signInWithGoogle,
-  signOutUser,
 } from './lib/firebase';
 import { NavDrawer } from './components/NavDrawer';
 import { NoteCard } from './components/NoteCard';
@@ -57,6 +46,8 @@ import { NoteEditor, type NoteDraft } from './components/NoteEditor';
 import { SearchView } from './components/SearchView';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallButton } from './components/PWAInstallButton';
+import { LocalVaultModal } from './components/LocalVaultModal';
+import { saveVaultMessageIfEnabled } from './lib/localVault';
 import {
   AccountModal,
   InfoModal,
@@ -98,6 +89,7 @@ export default function App() {
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [vaultOpen, setVaultOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
 
   const [ticketOpen, setTicketOpen] = useState(false);
@@ -132,10 +124,6 @@ export default function App() {
   } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
-  const [user, setUser] = useState<User | null>(null);
-  const [authReady, setAuthReady] = useState(false);
-  const syncedIdsRef = useRef<Set<string>>(new Set());
-
   const showToast = useCallback((msg: string, undoId?: string) => {
     if (!msg) return;
     setToast({ msg, undoId });
@@ -147,104 +135,12 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, (currentUser) => {
-      setUser(currentUser);
-      setAuthReady(true);
-    });
-    return unsub;
-  }, []);
-
-  useEffect(() => {
-    if (!user) {
-      try {
-        localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(notes));
-      } catch {
-        // Ignore storage quota errors
-      }
+    try {
+      localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(notes));
+    } catch {
+      // Ignore storage quota errors
     }
-  }, [notes, user]);
-
-  useEffect(() => {
-    if (!authReady || !user) return;
-    const path = `users/${user.uid}/notes`;
-    let cancelled = false;
-    (async () => {
-      try {
-        const q = query(
-          collection(db, path),
-          where('ownerId', '==', user.uid),
-          limit(50),
-        );
-        const snap = await getDocs(q);
-        if (cancelled) return;
-        if (snap.empty) {
-          syncedIdsRef.current = new Set();
-          setNotes(loadLocalNotes());
-          return;
-        }
-        const ids = new Set<string>();
-        const loaded: NoteItem[] = snap.docs.map((d) => {
-          ids.add(d.id);
-          const data = d.data();
-          return {
-            id: d.id,
-            title: String(data.title ?? ''),
-            body: String(data.body ?? ''),
-            color: String(data.color ?? '#202124'),
-            label: String(data.label ?? ''),
-            pinned: Boolean(data.pinned),
-            archived: Boolean(data.archived),
-            trashed: Boolean(data.trashed),
-          };
-        });
-        syncedIdsRef.current = ids;
-        setNotes(loaded);
-      } catch (error) {
-        handleFirestoreError(error, OperationType.LIST, path);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [authReady, user]);
-
-  const syncUserNote = useCallback(
-    async (note: NoteItem) => {
-      if (!user || !user.emailVerified) return;
-      const path = `users/${user.uid}/notes`;
-      const bodyText =
-        note.body ??
-        (note.checklist ? note.checklist.map((i) => i.text).join('\n') : '');
-      const docRef = doc(db, path, note.id);
-      const fields = {
-        title: note.title.slice(0, NOTE_LIMITS.TITLE_MAX),
-        body: bodyText.slice(0, NOTE_LIMITS.BODY_MAX),
-        color: NOTE_LIMITS.HEX_COLOR_PATTERN.test(note.color)
-          ? note.color
-          : '#202124',
-        label: note.label.slice(0, NOTE_LIMITS.LABEL_MAX),
-        pinned: Boolean(note.pinned),
-        archived: Boolean(note.archived),
-        trashed: Boolean(note.trashed),
-        updatedAt: serverTimestamp(),
-      };
-      try {
-        if (syncedIdsRef.current.has(note.id)) {
-          await updateDoc(docRef, fields);
-        } else {
-          await setDoc(docRef, {
-            ...fields,
-            ownerId: user.uid,
-            createdAt: serverTimestamp(),
-          });
-          syncedIdsRef.current.add(note.id);
-        }
-      } catch (error) {
-        handleFirestoreError(error, OperationType.WRITE, `${path}/${note.id}`);
-      }
-    },
-    [user],
-  );
+  }, [notes]);
 
   const openEditor = useCallback((note: NoteItem | null, asChecklist = false) => {
     pendingReplyToRef.current = null;
@@ -253,66 +149,55 @@ export default function App() {
     setEditorOpen(true);
   }, []);
 
-  const handleSaveNote = useCallback(
-    (draft: NoteDraft) => {
-      pendingReplyToRef.current = null;
-      const hasChecklist = Boolean(draft.checklist && draft.checklist.length > 0);
-      if (!draft.id && !draft.title.trim() && !draft.body.trim() && !hasChecklist) {
-        return;
-      }
-      if (draft.id) {
-        let updatedItem: NoteItem | null = null;
-        setNotes((prev) =>
-          prev.map((n) => {
-            if (n.id !== draft.id) return n;
-            updatedItem = {
-              ...n,
-              title: draft.title,
-              body: draft.checklist !== undefined ? undefined : draft.body,
-              checklist: draft.checklist !== undefined ? draft.checklist : undefined,
-              color: draft.color,
-              pinned: draft.pinned,
-              label: draft.label,
-              updatedAt: Date.now(),
-            };
-            return updatedItem;
-          }),
-        );
-        if (updatedItem) void syncUserNote(updatedItem);
-      } else {
-        const created: NoteItem = {
-          id: makeNoteId(),
-          title: draft.title,
-          body: draft.checklist !== undefined ? undefined : draft.body,
-          checklist: draft.checklist !== undefined ? draft.checklist : undefined,
-          color: draft.color,
-          pinned: draft.pinned,
-          archived: false,
-          trashed: false,
-          label: draft.label,
-          updatedAt: Date.now(),
-        };
-        setNotes((prev) => [created, ...prev]);
-        void syncUserNote(created);
-      }
-    },
-    [syncUserNote],
-  );
+  const handleSaveNote = useCallback((draft: NoteDraft) => {
+    pendingReplyToRef.current = null;
+    const hasChecklist = Boolean(draft.checklist && draft.checklist.length > 0);
+    if (!draft.id && !draft.title.trim() && !draft.body.trim() && !hasChecklist) {
+      return;
+    }
+    if (draft.id) {
+      setNotes((prev) =>
+        prev.map((n) => {
+          if (n.id !== draft.id) return n;
+          return {
+            ...n,
+            title: draft.title,
+            body: draft.checklist !== undefined ? undefined : draft.body,
+            checklist: draft.checklist !== undefined ? draft.checklist : undefined,
+            color: draft.color,
+            pinned: draft.pinned,
+            label: draft.label,
+            updatedAt: Date.now(),
+          };
+        }),
+      );
+    } else {
+      const created: NoteItem = {
+        id: makeNoteId(),
+        title: draft.title,
+        body: draft.checklist !== undefined ? undefined : draft.body,
+        checklist: draft.checklist !== undefined ? draft.checklist : undefined,
+        color: draft.color,
+        pinned: draft.pinned,
+        archived: false,
+        trashed: false,
+        label: draft.label,
+        updatedAt: Date.now(),
+      };
+      setNotes((prev) => [created, ...prev]);
+    }
+  }, []);
 
   const handleRestoreNote = useCallback(
     (noteId: string) => {
-      let updated: NoteItem | null = null;
       setNotes((prev) =>
-        prev.map((n) => {
-          if (n.id !== noteId) return n;
-          updated = { ...n, trashed: false, archived: false };
-          return updated;
-        }),
+        prev.map((n) =>
+          n.id === noteId ? { ...n, trashed: false, archived: false } : n,
+        ),
       );
-      if (updated) void syncUserNote(updated);
       showToast('Note restored');
     },
-    [showToast, syncUserNote],
+    [showToast],
   );
 
   const handleDeleteNote = useCallback(
@@ -324,28 +209,19 @@ export default function App() {
       }
       if (currentNav === 'trash') {
         setNotes((prev) => prev.filter((n) => n.id !== noteId));
-        if (user && user.emailVerified) {
-          const path = `users/${user.uid}/notes/${noteId}`;
-          syncedIdsRef.current.delete(noteId);
-          deleteDoc(doc(db, `users/${user.uid}/notes`, noteId)).catch((err) =>
-            handleFirestoreError(err, OperationType.DELETE, path),
-          );
-        }
         showToast('Note deleted forever');
       } else {
-        let updated: NoteItem | null = null;
         setNotes((prev) =>
-          prev.map((n) => {
-            if (n.id !== noteId) return n;
-            updated = { ...n, trashed: true, archived: false, pinned: false };
-            return updated;
-          }),
+          prev.map((n) =>
+            n.id === noteId
+              ? { ...n, trashed: true, archived: false, pinned: false }
+              : n,
+          ),
         );
-        if (updated) void syncUserNote(updated);
         showToast('Note moved to Trash', noteId);
       }
     },
-    [currentNav, showToast, syncUserNote, user],
+    [currentNav, showToast],
   );
 
   const handleArchiveNote = useCallback(
@@ -357,25 +233,24 @@ export default function App() {
         return;
       }
       if (draft.id) {
-        let updated: NoteItem | null = null;
         setNotes((prev) =>
-          prev.map((n) => {
-            if (n.id !== draft.id) return n;
-            updated = {
-              ...n,
-              title: draft.title,
-              body: draft.checklist !== undefined ? undefined : draft.body,
-              checklist: draft.checklist !== undefined ? draft.checklist : undefined,
-              color: draft.color,
-              label: draft.label,
-              archived: true,
-              trashed: false,
-              pinned: false,
-            };
-            return updated;
-          }),
+          prev.map((n) =>
+            n.id === draft.id
+              ? {
+                  ...n,
+                  title: draft.title,
+                  body: draft.checklist !== undefined ? undefined : draft.body,
+                  checklist:
+                    draft.checklist !== undefined ? draft.checklist : undefined,
+                  color: draft.color,
+                  label: draft.label,
+                  archived: true,
+                  trashed: false,
+                  pinned: false,
+                }
+              : n,
+          ),
         );
-        if (updated) void syncUserNote(updated);
       } else {
         const archived: NoteItem = {
           id: makeNoteId(),
@@ -389,11 +264,10 @@ export default function App() {
           trashed: false,
         };
         setNotes((prev) => [archived, ...prev]);
-        void syncUserNote(archived);
       }
       showToast('Note archived');
     },
-    [showToast, syncUserNote],
+    [showToast],
   );
 
   const handleCopyNote = useCallback(
@@ -413,28 +287,24 @@ export default function App() {
         trashed: false,
       };
       setNotes((prev) => [copy, ...prev]);
-      void syncUserNote(copy);
       showToast('Copy created');
     },
-    [showToast, syncUserNote],
+    [showToast],
   );
 
   const handleToggleChecklistItem = useCallback(
     (noteId: string, itemIdx: number) => {
-      let updated: NoteItem | null = null;
       setNotes((prev) =>
         prev.map((n) => {
           if (n.id !== noteId || !n.checklist) return n;
           const next = n.checklist.map((item, idx) =>
             idx === itemIdx ? { ...item, done: !item.done } : item,
           );
-          updated = { ...n, checklist: next };
-          return updated;
+          return { ...n, checklist: next };
         }),
       );
-      if (updated) void syncUserNote(updated);
     },
-    [syncUserNote],
+    [],
   );
 
   const writeEncryptedToChannel = useCallback(
@@ -502,6 +372,7 @@ export default function App() {
               ...encrypted,
               ts: serverTimestamp(),
             });
+            void saveVaultMessageIfEnabled(newEntry, 'sent');
           } catch (error) {
             handleFirestoreError(
               error,
@@ -588,6 +459,9 @@ export default function App() {
               return;
             }
             const nextList = decrypted.messages ?? [];
+            for (const item of nextList) {
+              void saveVaultMessageIfEnabled(item, 'received');
+            }
             setSecretTitle(decrypted.title);
             setSecretBody(decrypted.body);
             setSecretMessages((prev) => {
@@ -679,6 +553,15 @@ export default function App() {
       }
       const record = snap.data() as EncryptedEnvelope;
       const decrypted = await decryptMessage(record, ticketId);
+      const receivedList =
+        decrypted.messages && decrypted.messages.length > 0
+          ? decrypted.messages
+          : decrypted.title || decrypted.body
+            ? [{ title: decrypted.title, body: decrypted.body }]
+            : [];
+      for (const item of receivedList) {
+        void saveVaultMessageIfEnabled(item, 'received');
+      }
       setTicketInput('');
       setTicketOpen(false);
       setSecretTitle(decrypted.title);
@@ -706,53 +589,24 @@ export default function App() {
         setInfoModal({
           open: true,
           title: 'Create new label',
-          body: 'Labels help organize your notes across devices. Open any note and choose Labels from the menu to tag it.',
+          body: 'Labels help organize your notes. Open any note and choose Labels from the menu to tag it.',
         });
       } else if (kind === 'settings') {
         setInfoModal({
           open: true,
           title: 'Settings',
-          body: `Theme: Dark\nDisplay options: Add new items to bottom\nAccount: ${
-            user ? user.email || 'Signed in' : 'Guest mode'
-          }`,
+          body: 'Theme: Dark\nDisplay options: Add new items to bottom\nStorage: Local device',
         });
       } else {
         setInfoModal({
           open: true,
           title: 'Help & feedback',
-          body: `Keep Notes Web Workspace\n${
-            user
-              ? 'Cloud sync active.'
-              : 'Guest session active. Notes are saved locally on this device.'
-          }`,
+          body: 'Keep Notes Web Workspace\nNotes are saved locally on this device.',
         });
       }
     },
-    [user],
+    [],
   );
-
-  const handleSignIn = useCallback(async () => {
-    try {
-      await signInWithGoogle();
-      setAccountOpen(false);
-      showToast('Signed in');
-    } catch (error) {
-      console.error('Sign in failed:', error);
-      showToast('Sign in cancelled');
-    }
-  }, [showToast]);
-
-  const handleSignOut = useCallback(async () => {
-    try {
-      await signOutUser();
-      syncedIdsRef.current = new Set();
-      setNotes(loadLocalNotes());
-      setAccountOpen(false);
-      showToast('Signed out');
-    } catch (error) {
-      console.error('Sign out failed:', error);
-    }
-  }, [showToast]);
 
   const visibleNotes = notes.filter((n) => {
     if (currentNav === 'notes') return !n.archived && !n.trashed;
@@ -834,24 +688,11 @@ export default function App() {
           <button
             type="button"
             onClick={() => setAccountOpen(true)}
-            aria-label={user ? user.displayName || 'Account profile' : 'Guest profile'}
-            className={`inline-flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full p-[2px] transition hover:brightness-110 ${
-              user
-                ? 'bg-gradient-to-tr from-[#4285f4] via-[#34a853] to-[#fbbc05]'
-                : 'bg-[#444746]'
-            }`}
+            aria-label="Guest profile"
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#444746] p-[2px] transition hover:brightness-110"
           >
             <div className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-[#282a2c] text-[#e3e3e3]">
-              {user?.photoURL ? (
-                <img
-                  src={user.photoURL}
-                  alt={user.displayName || 'Profile'}
-                  referrerPolicy="no-referrer"
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                <UserIcon className="h-5 w-5" />
-              )}
+              <UserIcon className="h-5 w-5" />
             </div>
           </button>
         </div>
@@ -1027,10 +868,14 @@ export default function App() {
 
       <AccountModal
         open={accountOpen}
-        user={user}
         onClose={() => setAccountOpen(false)}
-        onSignIn={handleSignIn}
-        onSignOut={handleSignOut}
+        onOpenVault={() => setVaultOpen(true)}
+      />
+
+      <LocalVaultModal
+        open={vaultOpen}
+        onClose={() => setVaultOpen(false)}
+        onToast={showToast}
       />
 
       <ShareSheet
