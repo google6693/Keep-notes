@@ -602,3 +602,143 @@ export async function wipeLocalVault(): Promise<void> {
     req.onblocked = () => resolve();
   });
 }
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export function exportReadableVaultHtml(entries: VaultEntry[]): Blob {
+  const rows = entries
+    .map((entry) => {
+      const isSent = entry.direction === 'sent';
+      const rawDate = new Date(entry.sentAt ?? entry.savedAt);
+      const dateLabel = Number.isNaN(rawDate.getTime())
+        ? ''
+        : rawDate.toLocaleString([], {
+            year: 'numeric',
+            month: 'short',
+            day: 'numeric',
+            hour: 'numeric',
+            minute: '2-digit',
+          });
+      const replyPreview = entry.replyTo
+        ? [entry.replyTo.title, entry.replyTo.body].filter(Boolean).join(' — ')
+        : '';
+      const replyHtml = replyPreview
+        ? `<div class="reply">${escapeHtml(replyPreview)}</div>`
+        : '';
+      const imgHtml =
+        entry.image && isSafeImageDataUrl(entry.image)
+          ? `<img class="photo" src="${escapeHtml(entry.image)}" alt="" />`
+          : '';
+      const audioHtml =
+        entry.audio && isSafeAudioDataUrl(entry.audio)
+          ? `<audio class="audio" controls src="${escapeHtml(entry.audio)}"></audio>`
+          : '';
+      const titleHtml = entry.title
+        ? `<div class="title">${escapeHtml(entry.title)}</div>`
+        : '';
+      const bodyHtml = entry.body
+        ? `<div class="body">${escapeHtml(entry.body)}</div>`
+        : '';
+
+      return `<article class="msg">
+  <div class="meta">
+    <span class="badge ${isSent ? 'sent' : 'recv'}">${isSent ? '↗ Sent' : '↙ Received'}</span>
+    <span class="time">${escapeHtml(dateLabel)}</span>
+  </div>
+  ${replyHtml}
+  ${imgHtml}
+  ${audioHtml}
+  ${titleHtml}
+  ${bodyHtml}
+</article>`;
+    })
+    .join('\n');
+
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Saved Items</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px 16px 48px;
+      background: #131314;
+      color: #e3e3e3;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    main { max-width: 720px; margin: 0 auto; }
+    .msg {
+      padding: 16px 0;
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+    }
+    .meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+      font-size: 12px;
+      color: #9aa0a6;
+    }
+    .badge {
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .sent { background: rgba(47,77,120,0.55); color: #a8c7fa; }
+    .recv { background: rgba(255,255,255,0.08); color: #c4c7c5; }
+    .reply {
+      margin-bottom: 10px;
+      padding: 6px 10px;
+      border-left: 2px solid rgba(168,199,250,0.65);
+      background: rgba(255,255,255,0.04);
+      color: #9aa0a6;
+      font-size: 13px;
+      border-radius: 0 6px 6px 0;
+    }
+    .photo {
+      display: block;
+      max-width: 100%;
+      max-height: 70vh;
+      margin-bottom: 10px;
+      border-radius: 12px;
+      border: 1px solid rgba(255,255,255,0.1);
+    }
+    .audio {
+      display: block;
+      width: 100%;
+      max-width: 300px;
+      margin-bottom: 10px;
+    }
+    .title {
+      font-size: 19px;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+    .body {
+      font-size: 15px;
+      line-height: 1.55;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    ${rows || '<p style="color:#9aa0a6;text-align:center;margin-top:64px;">No items</p>'}
+  </main>
+</body>
+</html>`;
+
+  return new Blob([html], { type: 'text/html;charset=utf-8' });
+}

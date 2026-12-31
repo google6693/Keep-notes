@@ -12,6 +12,7 @@ import {
 import {
   clearVaultMessages,
   exportEncryptedVault,
+  exportReadableVaultHtml,
   importEncryptedVault,
   isLocalVaultConfigured,
   listVaultMessages,
@@ -55,6 +56,7 @@ export const LocalVaultModal: React.FC<LocalVaultModalProps> = ({
   const [entries, setEntries] = useState<VaultEntry[]>([]);
   const [expandedImage, setExpandedImage] = useState<string | null>(null);
   const [confirmAction, setConfirmAction] = useState<'clear' | 'wipe' | null>(null);
+  const [exportOpen, setExportOpen] = useState(false);
   const [importMode, setImportMode] = useState(false);
   const [pendingImportText, setPendingImportText] = useState<string | null>(null);
 
@@ -70,6 +72,7 @@ export const LocalVaultModal: React.FC<LocalVaultModalProps> = ({
     setEntries([]);
     setExpandedImage(null);
     setConfirmAction(null);
+    setExportOpen(false);
     setImportMode(false);
     setPendingImportText(null);
   }, []);
@@ -165,20 +168,37 @@ export const LocalVaultModal: React.FC<LocalVaultModalProps> = ({
     }
   };
 
+  const triggerBlobDownload = (blob: Blob, filename: string) => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const handleExportReadable = () => {
+    setExportOpen(false);
+    try {
+      const blob = exportReadableVaultHtml(entries);
+      const stamp = new Date().toISOString().slice(0, 10);
+      triggerBlobDownload(blob, `keep-notes-${stamp}.html`);
+      onToast('Saved HTML file to Downloads');
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Export failed');
+    }
+  };
+
   const handleExport = async () => {
+    setExportOpen(false);
     setBusy(true);
     try {
       const blob = await exportEncryptedVault();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
       const stamp = new Date().toISOString().slice(0, 10);
-      a.href = url;
-      a.download = `keep-theme-${stamp}.keepbak`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      onToast('Theme file exported');
+      triggerBlobDownload(blob, `keep-theme-${stamp}.keepbak`);
+      onToast('Locked theme file exported');
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Export failed');
     } finally {
@@ -290,7 +310,7 @@ export const LocalVaultModal: React.FC<LocalVaultModalProps> = ({
               <button
                 type="button"
                 disabled={busy}
-                onClick={handleExport}
+                onClick={() => setExportOpen(true)}
                 aria-label="Export theme"
                 title="Export theme"
                 className="inline-flex h-10 w-10 items-center justify-center rounded-full text-[#c4c7c5] transition hover:bg-white/8 hover:text-[#e3e3e3] disabled:opacity-50"
@@ -553,6 +573,47 @@ export const LocalVaultModal: React.FC<LocalVaultModalProps> = ({
               );
             })
           )}
+        </div>
+      )}
+
+      {exportOpen && (
+        <div
+          className="fixed inset-0 z-[95] flex items-center justify-center bg-black/70 p-4"
+          onClick={() => setExportOpen(false)}
+        >
+          <div
+            className="w-full max-w-[340px] rounded-3xl bg-[#1e1f22] p-5 text-[#e3e3e3] shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="font-display text-lg font-medium">Download file</h3>
+            <p className="mt-1.5 text-[13px] leading-relaxed text-[#9aa0a6]">
+              Choose how to save these items on your phone.
+            </p>
+            <div className="mt-4 flex flex-col gap-2">
+              <button
+                type="button"
+                onClick={handleExportReadable}
+                className="w-full rounded-full bg-[#2f4d78] py-2.5 text-sm font-medium text-[#d3e3fd] hover:brightness-110"
+              >
+                Readable file (.html)
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleExport()}
+                className="w-full rounded-full bg-white/8 py-2.5 text-sm font-medium text-[#e3e3e3] hover:bg-white/12 disabled:opacity-50"
+              >
+                Locked backup (.keepbak)
+              </button>
+              <button
+                type="button"
+                onClick={() => setExportOpen(false)}
+                className="w-full rounded-full py-2 text-sm font-medium text-[#a8c7fa] hover:bg-white/5"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
