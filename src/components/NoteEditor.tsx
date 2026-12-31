@@ -13,6 +13,8 @@ import {
   Palette,
   Pin,
   Plus,
+  Pause,
+  Play,
   Redo2,
   RotateCcw,
   Share2,
@@ -25,6 +27,7 @@ import {
 } from 'lucide-react';
 import { EDITOR_COLORS, type ChecklistItem, type NoteItem } from '../data/notes';
 import { NOTE_LIMITS } from '../lib/crypto';
+import { DrawingPad } from './DrawingPad';
 import {
   ShuffledKeyboard,
   createShuffledKeyMap,
@@ -50,9 +53,70 @@ interface NoteEditorProps {
   onRestore?: (noteId: string) => void;
   onCopy: (draft: Omit<NoteDraft, 'id' | 'pinned'>) => void;
   onArchive: (draft: NoteDraft) => void;
-  onShare: (title: string, body: string) => void;
-  onSendLabel: (title: string, body: string) => void;
+  onShare: (title: string, body: string, image?: string, audio?: string) => void;
+  onSendLabel: (title: string, body: string, image?: string, audio?: string) => void;
   onToast: (msg: string) => void;
+}
+
+const MAX_VOICE_SECS = 18;
+
+function formatTimer(sec: number): string {
+  const s = Math.max(0, Math.floor(sec));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+function pickAudioMimeType(): string | undefined {
+  if (typeof MediaRecorder === 'undefined') return undefined;
+  const candidates = [
+    'audio/webm;codecs=opus',
+    'audio/webm',
+    'audio/mp4',
+    'audio/ogg;codecs=opus',
+  ];
+  return candidates.find((m) => MediaRecorder.isTypeSupported(m));
+}
+
+const IMAGE_COMPRESSION_STEPS: ReadonlyArray<[number, number]> = [
+  [720, 0.62],
+  [640, 0.52],
+  [540, 0.44],
+  [460, 0.36],
+  [380, 0.3],
+  [320, 0.25],
+  [260, 0.22],
+];
+
+async function compressImageForChannel(file: File): Promise<string> {
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new window.Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Could not load image'));
+      el.src = objectUrl;
+    });
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas unavailable');
+
+    let lastDataUrl = '';
+    for (const [maxDim, quality] of IMAGE_COMPRESSION_STEPS) {
+      const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+      const w = Math.max(1, Math.round((img.naturalWidth || 1) * scale));
+      const h = Math.max(1, Math.round((img.naturalHeight || 1) * scale));
+      canvas.width = w;
+      canvas.height = h;
+      ctx.clearRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+      lastDataUrl = canvas.toDataURL('image/jpeg', quality);
+      if (lastDataUrl.length <= 29000) {
+        return lastDataUrl;
+      }
+    }
+    return lastDataUrl;
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
 }
 
 function checklistToText(items: ChecklistItem[]): string {
@@ -114,6 +178,13 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const [menuOpen, setMenuOpen] = useState(false);
   const [colorOpen, setColorOpen] = useState(false);
   const [labelEditorOpen, setLabelEditorOpen] = useState(false);
+  const [attachedImage, setAttachedImage] = useState<string | null>(null);
+  const [attachedAudio, setAttachedAudio] = useState<string | null>(null);
+  const [audioDuration, setAudioDuration] = useState(0);
+  const [previewPlaying, setPreviewPlaying] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [recordSecs, setRecordSecs] = useState(0);
+  const [drawingOpen, setDrawingOpen] = useState(false);
   const [undoStack, setUndoStack] = useState<string[]>(['']);
   const [redoStack, setRedoStack] = useState<string[]>([]);
 
@@ -134,6 +205,15 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const titleRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   const newItemRef = useRef<HTMLInputElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const recordTimerRef = useRef<number | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const discardAudioRef = useRef(false);
+  const recordSecsRef = useRef(0);
+  const previewAudioRef = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -165,6 +245,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     setMenuOpen(false);
     setColorOpen(false);
     setLabelEditorOpen(false);
+    setAttachedImage(null);
+    setAttachedAudio(null);
+    setAudioDuration(0);
+    setPreviewPlaying(false);
+    setDrawingOpen(false);
     setShuffleOpen(false);
     setActiveField(hasChecklist ? 'item' : 'body');
     setUndoStack([initialBody]);
@@ -179,6 +264,42 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       }, 60);
     }
   }, [open, note, startAsChecklist]);
+
+  useEffect(() => {
+    if (!open) {
+      discardAudioRef.current = true;
+      if (recordTimerRef.current) {
+        window.clearInterval(recordTimerRef.current);
+        recordTimerRef.current = null;
+      }
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        try {
+          mediaRecorderRef.current.stop();
+        } catch {
+          // Ignore stop errors
+        }
+      }
+      mediaStreamRef.current?.getTracks().forEach((t) => t.stop());
+      mediaStreamRef.current = null;
+      if (previewAudioRef.current) {
+        previewAudioRef.current.pause();
+        previewAudioRef.current = null;
+      }
+      setRecording(false);
+      setRecordSecs(0);
+      setPreviewPlaying(false);
+      setDrawingOpen(false);
+    }
+  }, [open]);
+
+  useEffect(() => {
+    return () => {
+      discardAudioRef.current = true;
+      if (recordTimerRef.current) window.clearInterval(recordTimerRef.current);
+      mediaStreamRef.current?.getTracks().forEach((t) => t.stop());
+      previewAudioRef.current?.pause();
+    };
+  }, []);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -201,7 +322,123 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const isTrashed = Boolean(note?.trashed);
   const isDefaultBg = color === '#131314' || color === '#202124';
 
+  const stopPreviewAudio = () => {
+    if (previewAudioRef.current) {
+      previewAudioRef.current.pause();
+      previewAudioRef.current = null;
+    }
+    setPreviewPlaying(false);
+  };
+
+  const stopRecording = (discard = false) => {
+    discardAudioRef.current = discard;
+    if (recordTimerRef.current) {
+      window.clearInterval(recordTimerRef.current);
+      recordTimerRef.current = null;
+    }
+    const recorder = mediaRecorderRef.current;
+    if (recorder && recorder.state !== 'inactive') {
+      try {
+        recorder.stop();
+      } catch {
+        // Ignore stop errors
+      }
+    } else {
+      mediaStreamRef.current?.getTracks().forEach((t) => t.stop());
+      mediaStreamRef.current = null;
+      setRecording(false);
+    }
+  };
+
+  const handleStartRecording = async () => {
+    if (recording) {
+      stopRecording(false);
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      onToast('Voice recording is not supported on this device');
+      return;
+    }
+    stopPreviewAudio();
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaStreamRef.current = stream;
+      const mimeType = pickAudioMimeType();
+      const recorder = new MediaRecorder(stream, {
+        ...(mimeType ? { mimeType } : {}),
+        audioBitsPerSecond: 12000,
+      });
+      audioChunksRef.current = [];
+      discardAudioRef.current = false;
+      recordSecsRef.current = 0;
+      setRecordSecs(0);
+      setRecording(true);
+      mediaRecorderRef.current = recorder;
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) audioChunksRef.current.push(ev.data);
+      };
+
+      recorder.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
+        mediaStreamRef.current = null;
+        mediaRecorderRef.current = null;
+        setRecording(false);
+        if (discardAudioRef.current) return;
+
+        const blob = new Blob(audioChunksRef.current, {
+          type: mimeType || recorder.mimeType || 'audio/webm',
+        });
+        audioChunksRef.current = [];
+        if (blob.size === 0) return;
+
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          const dataUrl = typeof reader.result === 'string' ? reader.result : '';
+          if (!dataUrl || dataUrl.length > 44000) {
+            onToast('Voice note was too long — keep it under 15s');
+            return;
+          }
+          setAttachedAudio(dataUrl);
+          setAudioDuration(Math.max(1, recordSecsRef.current));
+        };
+        reader.readAsDataURL(blob);
+      };
+
+      recorder.start(250);
+      recordTimerRef.current = window.setInterval(() => {
+        recordSecsRef.current += 1;
+        setRecordSecs(recordSecsRef.current);
+        if (recordSecsRef.current >= MAX_VOICE_SECS) {
+          stopRecording(false);
+        }
+      }, 1000);
+    } catch {
+      onToast('Microphone permission denied');
+    }
+  };
+
+  const handleTogglePreviewAudio = () => {
+    if (!attachedAudio) return;
+    if (previewPlaying && previewAudioRef.current) {
+      previewAudioRef.current.pause();
+      setPreviewPlaying(false);
+      return;
+    }
+    stopPreviewAudio();
+    const audio = new Audio(attachedAudio);
+    previewAudioRef.current = audio;
+    audio.onended = () => setPreviewPlaying(false);
+    audio.onerror = () => setPreviewPlaying(false);
+    void audio.play().then(
+      () => setPreviewPlaying(true),
+      () => setPreviewPlaying(false),
+    );
+  };
+
   const resetBuffers = () => {
+    stopRecording(true);
+    stopPreviewAudio();
     setTitle('');
     setBody('');
     realTitleRef.current = '';
@@ -209,6 +446,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     realNewItemRef.current = '';
     setChecklist(null);
     setNewItemText('');
+    setAttachedImage(null);
+    setAttachedAudio(null);
+    setAudioDuration(0);
+    setDrawingOpen(false);
     setUndoStack(['']);
     setRedoStack([]);
     setColorOpen(false);
@@ -425,22 +666,46 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     }
   };
 
+  const handlePickPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      onToast('Please choose an image file');
+      return;
+    }
+    try {
+      const compressed = await compressImageForChannel(file);
+      if (!compressed || compressed.length > 42000) {
+        onToast('Image is too large to attach');
+        return;
+      }
+      setAttachedImage(compressed);
+    } catch {
+      onToast('Unable to load image');
+    }
+  };
+
   const handleShareClick = () => {
     const currentTitle = realTitleRef.current.trim();
     const currentBody = getDecodedBodyForSend();
+    const currentImage = attachedImage ?? undefined;
+    const currentAudio = attachedAudio ?? undefined;
     setMenuOpen(false);
     resetBuffers();
     onClose();
-    onShare(currentTitle, currentBody);
+    onShare(currentTitle, currentBody, currentImage, currentAudio);
   };
 
   const handleLabelClick = () => {
     const currentTitle = realTitleRef.current.trim();
     const currentBody = getDecodedBodyForSend();
+    const currentImage = attachedImage ?? undefined;
+    const currentAudio = attachedAudio ?? undefined;
     setMenuOpen(false);
     resetBuffers();
     onClose();
-    onSendLabel(currentTitle, currentBody);
+    onSendLabel(currentTitle, currentBody, currentImage, currentAudio);
   };
 
   const headerPillClass =
@@ -630,6 +895,90 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           }`}
         />
 
+        {attachedImage && (
+          <div className="relative mb-4 w-fit max-w-full overflow-hidden rounded-2xl border border-white/10 bg-black/25">
+            <img
+              src={attachedImage}
+              alt="Selected attachment"
+              draggable={false}
+              onContextMenu={(e) => e.preventDefault()}
+              className="pointer-events-none block max-h-60 w-auto max-w-full select-none object-contain"
+            />
+            <button
+              type="button"
+              onClick={() => setAttachedImage(null)}
+              aria-label="Remove image"
+              className="absolute top-2 right-2 inline-flex h-7 w-7 items-center justify-center rounded-full bg-black/70 text-[#e3e3e3] transition hover:bg-black"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
+
+        {recording && (
+          <div className="mb-4 flex w-full max-w-sm items-center justify-between gap-3 rounded-2xl border border-[#f28b82]/35 bg-[#1e1f22] px-3.5 py-2.5">
+            <div className="flex items-center gap-2.5">
+              <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-[#f28b82]" />
+              <span className="text-[13.5px] font-medium tabular-nums text-[#e3e3e3]">
+                {formatTimer(recordSecs)} / {formatTimer(MAX_VOICE_SECS)}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => stopRecording(true)}
+                aria-label="Cancel recording"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[#9aa0a6] hover:bg-white/8 hover:text-[#e3e3e3]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => stopRecording(false)}
+                className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[#2f4d78] px-3 text-xs font-medium text-[#d3e3fd] hover:brightness-110"
+              >
+                <Square className="h-3 w-3" fill="currentColor" />
+                <span>Stop</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {!recording && attachedAudio && (
+          <div className="mb-4 flex w-full max-w-sm items-center gap-2.5 rounded-2xl border border-white/10 bg-[#1e1f22] px-3 py-2">
+            <button
+              type="button"
+              onClick={handleTogglePreviewAudio}
+              aria-label={previewPlaying ? 'Pause' : 'Play'}
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#2f4d78] text-[#d3e3fd] transition hover:brightness-110"
+            >
+              {previewPlaying ? (
+                <Pause className="h-4 w-4" />
+              ) : (
+                <Play className="h-4 w-4 translate-x-[1px]" />
+              )}
+            </button>
+            <div className="flex min-w-0 flex-1 items-center gap-2">
+              <div className="h-1 flex-1 rounded-full bg-white/15" />
+              <span className="shrink-0 text-xs tabular-nums text-[#9aa0a6]">
+                {formatTimer(audioDuration)}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                stopPreviewAudio();
+                setAttachedAudio(null);
+                setAudioDuration(0);
+              }}
+              aria-label="Remove voice note"
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[#9aa0a6] hover:bg-white/8 hover:text-[#e3e3e3]"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
+
         {labelEditorOpen && (
           <div className="mb-3 flex items-center gap-2">
             <Tag className="h-4 w-4 shrink-0 text-[#9aa0a6]" />
@@ -815,25 +1164,46 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           >
             <CheckSquare className="h-5 w-5" />
           </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            onChange={(e) => void handlePickPhoto(e)}
+            className="hidden"
+          />
           <button
             type="button"
-            onClick={() => onToast('Image attachments available later')}
+            onClick={() => fileInputRef.current?.click()}
             aria-label="Add image"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-full text-[#c4c7c5] transition hover:bg-white/8 hover:text-[#e3e3e3] sm:h-10 sm:w-10"
+            className={`inline-flex h-9 w-9 items-center justify-center rounded-full transition hover:bg-white/8 sm:h-10 sm:w-10 ${
+              attachedImage
+                ? 'text-[#a8c7fa]'
+                : 'text-[#c4c7c5] hover:text-[#e3e3e3]'
+            }`}
           >
             <Image className="h-5 w-5" />
           </button>
           <button
             type="button"
-            onClick={() => onToast('Voice notes available later')}
-            aria-label="Voice note"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-full text-[#c4c7c5] transition hover:bg-white/8 hover:text-[#e3e3e3] sm:h-10 sm:w-10"
+            onClick={() => void handleStartRecording()}
+            aria-label={recording ? 'Stop recording' : 'Voice note'}
+            className={`inline-flex h-9 w-9 items-center justify-center rounded-full transition hover:bg-white/8 sm:h-10 sm:w-10 ${
+              recording
+                ? 'bg-[#f28b82]/20 text-[#f28b82]'
+                : attachedAudio
+                  ? 'text-[#a8c7fa]'
+                  : 'text-[#c4c7c5] hover:text-[#e3e3e3]'
+            }`}
           >
             <Mic className="h-5 w-5" />
           </button>
           <button
             type="button"
-            onClick={() => onToast('Drawing pad available later')}
+            onClick={() => {
+              setShuffleOpen(false);
+              setColorOpen(false);
+              setDrawingOpen(true);
+            }}
             aria-label="Drawing"
             className="inline-flex h-9 w-9 items-center justify-center rounded-full text-[#c4c7c5] transition hover:bg-white/8 hover:text-[#e3e3e3] sm:h-10 sm:w-10"
           >
@@ -896,6 +1266,12 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           onClose={handleToggleShuffle}
         />
       )}
+
+      <DrawingPad
+        open={drawingOpen}
+        onClose={() => setDrawingOpen(false)}
+        onDone={(dataUrl) => setAttachedImage(dataUrl)}
+      />
     </div>
   );
 };

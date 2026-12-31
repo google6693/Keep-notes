@@ -4,7 +4,6 @@ import {
   Bell,
   HelpCircle,
   Lightbulb,
-  Plus,
   Settings,
   Trash2,
 } from 'lucide-react';
@@ -91,18 +90,6 @@ export const NavDrawer: React.FC<NavDrawerProps> = ({
               }`}
             />
             <span>Reminders</span>
-          </button>
-
-          <button
-            type="button"
-            className={itemClass(false)}
-            onClick={() => {
-              onClose();
-              onOpenInfo('label');
-            }}
-          >
-            <Plus className="h-5 w-5 text-[#c4c7c5]" />
-            <span>Create new label</span>
           </button>
 
           <button

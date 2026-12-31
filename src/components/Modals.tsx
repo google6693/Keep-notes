@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
   ArrowLeft,
@@ -13,6 +13,8 @@ import {
   MessageCircle,
   MessageSquare,
   MoreHorizontal,
+  Pause,
+  Play,
   Plus,
   Printer,
   Send,
@@ -422,6 +424,87 @@ function formatSentTime(iso?: string): string | null {
   return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
 
+function formatAudioSecs(sec: number): string {
+  if (!Number.isFinite(sec) || sec < 0) return '0:00';
+  const s = Math.floor(sec);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+const VoiceMessagePlayer: React.FC<{ src: string }> = ({ src }) => {
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [elapsed, setElapsed] = useState(0);
+  const [duration, setDuration] = useState(0);
+
+  useEffect(() => {
+    const audio = new Audio(src);
+    audioRef.current = audio;
+    audio.onloadedmetadata = () => {
+      if (Number.isFinite(audio.duration)) setDuration(audio.duration);
+    };
+    audio.ontimeupdate = () => {
+      setElapsed(audio.currentTime);
+      if (audio.duration && Number.isFinite(audio.duration)) {
+        setProgress(Math.min(100, (audio.currentTime / audio.duration) * 100));
+      }
+    };
+    audio.onended = () => {
+      setPlaying(false);
+      setProgress(0);
+      setElapsed(0);
+    };
+    return () => {
+      audio.pause();
+      audio.src = '';
+      audioRef.current = null;
+    };
+  }, [src]);
+
+  const toggle = () => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    if (playing) {
+      audio.pause();
+      setPlaying(false);
+    } else {
+      void audio.play().then(
+        () => setPlaying(true),
+        () => setPlaying(false),
+      );
+    }
+  };
+
+  return (
+    <div
+      className="mb-2.5 flex w-full max-w-[260px] items-center gap-2.5 rounded-2xl border border-white/10 bg-[#1e1f22] px-3 py-2"
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      <button
+        type="button"
+        onClick={toggle}
+        aria-label={playing ? 'Pause' : 'Play'}
+        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#2f4d78] text-[#d3e3fd] transition hover:brightness-110 active:scale-95"
+      >
+        {playing ? (
+          <Pause className="h-3.5 w-3.5" />
+        ) : (
+          <Play className="h-3.5 w-3.5 translate-x-[1px]" />
+        )}
+      </button>
+      <div className="h-1 flex-1 overflow-hidden rounded-full bg-white/15">
+        <div
+          style={{ width: `${progress}%` }}
+          className="h-full rounded-full bg-[#a8c7fa] transition-[width] duration-100"
+        />
+      </div>
+      <span className="shrink-0 text-[11.5px] tabular-nums text-[#9aa0a6]">
+        {formatAudioSecs(playing ? elapsed : duration || elapsed)}
+      </span>
+    </div>
+  );
+};
+
 export const SecretReaderView: React.FC<SecretReaderViewProps> = ({
   open,
   title,
@@ -430,6 +513,12 @@ export const SecretReaderView: React.FC<SecretReaderViewProps> = ({
   onClose,
   onReply,
 }) => {
+  const [expandedImage, setExpandedImage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) setExpandedImage(null);
+  }, [open]);
+
   if (!open) return null;
 
   const entries: SecretMessageEntry[] =
@@ -441,11 +530,17 @@ export const SecretReaderView: React.FC<SecretReaderViewProps> = ({
   const hasMultiple = entries.length > 1;
 
   return (
-    <div className="fixed inset-0 z-[70] flex flex-col bg-[#131314]">
+    <div
+      className="fixed inset-0 z-[70] flex flex-col bg-[#131314] select-none"
+      onContextMenu={(e) => e.preventDefault()}
+    >
       <header className="flex h-16 items-center justify-between px-3">
         <button
           type="button"
-          onClick={onClose}
+          onClick={() => {
+            setExpandedImage(null);
+            onClose();
+          }}
           aria-label="Back"
           className="inline-flex h-11 w-11 items-center justify-center rounded-full text-[#c4c7c5] transition hover:bg-white/8 hover:text-[#e3e3e3]"
         >
@@ -453,7 +548,10 @@ export const SecretReaderView: React.FC<SecretReaderViewProps> = ({
         </button>
         <button
           type="button"
-          onClick={onClose}
+          onClick={() => {
+            setExpandedImage(null);
+            onClose();
+          }}
           aria-label="Close note"
           className="inline-flex h-11 w-11 items-center justify-center rounded-full text-[#c4c7c5] transition hover:bg-white/8 hover:text-[#e3e3e3]"
         >
@@ -479,7 +577,10 @@ export const SecretReaderView: React.FC<SecretReaderViewProps> = ({
                 </span>
                 <button
                   type="button"
-                  onClick={() => onReply(entry)}
+                  onClick={() => {
+                    setExpandedImage(null);
+                    onReply(entry);
+                  }}
                   aria-label="Note"
                   className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[#8e918f] transition hover:bg-white/8 hover:text-[#e3e3e3] active:scale-95"
                 >
@@ -491,13 +592,36 @@ export const SecretReaderView: React.FC<SecretReaderViewProps> = ({
                   {replyPreview}
                 </div>
               )}
+              {entry.image && (
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setExpandedImage(entry.image ?? null)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      setExpandedImage(entry.image ?? null);
+                    }
+                  }}
+                  onContextMenu={(e) => e.preventDefault()}
+                  className="mb-2.5 w-fit max-w-full cursor-pointer overflow-hidden rounded-2xl border border-white/10 bg-black/30"
+                >
+                  <img
+                    src={entry.image}
+                    alt=""
+                    draggable={false}
+                    onContextMenu={(e) => e.preventDefault()}
+                    className="pointer-events-none block max-h-[60vh] w-auto max-w-full select-none object-contain"
+                  />
+                </div>
+              )}
+              {entry.audio && <VoiceMessagePlayer src={entry.audio} />}
               {entry.title && (
                 <div className="font-display mb-2 text-[22px] font-medium text-[#e3e3e3]">
                   {entry.title}
                 </div>
               )}
               {entry.body && (
-                <div className="whitespace-pre-wrap break-words text-base leading-relaxed text-[#e3e3e3]">
+                <div className="whitespace-pre-wrap break-words text-base leading-relaxed text-[#e3e3e3] select-text">
                   {entry.body}
                 </div>
               )}
@@ -505,6 +629,30 @@ export const SecretReaderView: React.FC<SecretReaderViewProps> = ({
           );
         })}
       </div>
+
+      {expandedImage && (
+        <div
+          className="fixed inset-0 z-[75] flex items-center justify-center bg-black/95 p-3"
+          onClick={() => setExpandedImage(null)}
+          onContextMenu={(e) => e.preventDefault()}
+        >
+          <button
+            type="button"
+            onClick={() => setExpandedImage(null)}
+            aria-label="Close image"
+            className="absolute top-4 right-4 inline-flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-[#e3e3e3] hover:bg-white/20"
+          >
+            <X className="h-5 w-5" />
+          </button>
+          <img
+            src={expandedImage}
+            alt=""
+            draggable={false}
+            onContextMenu={(e) => e.preventDefault()}
+            className="pointer-events-none max-h-[92vh] max-w-full select-none rounded-xl object-contain"
+          />
+        </div>
+      )}
     </div>
   );
 };

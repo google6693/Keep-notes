@@ -435,8 +435,15 @@ export default function App() {
   );
 
   const writeEncryptedToChannel = useCallback(
-    (channelId: SecretDocId, title: string, body: string, replyTo?: ReplyTarget | null) => {
-      if (!title && !body) return Promise.resolve();
+    (
+      channelId: SecretDocId,
+      title: string,
+      body: string,
+      replyTo?: ReplyTarget | null,
+      image?: string,
+      audio?: string,
+    ) => {
+      if (!title && !body && !image && !audio) return Promise.resolve();
       const prevTask = channelQueueRef.current[channelId] ?? Promise.resolve();
       const nextTask = prevTask
         .catch(() => undefined)
@@ -478,6 +485,8 @@ export default function App() {
             const newEntry: SecretMessageEntry = {
               title,
               body,
+              ...(image ? { image } : {}),
+              ...(audio ? { audio } : {}),
               sentAt: new Date().toISOString(),
               ...(cleanReply ? { replyTo: cleanReply } : {}),
             };
@@ -505,21 +514,21 @@ export default function App() {
   );
 
   const handleShareNote = useCallback(
-    async (title: string, body: string) => {
+    async (title: string, body: string, image?: string, audio?: string) => {
       const replyTo = pendingReplyToRef.current;
       pendingReplyToRef.current = null;
       setShareOpen(true);
-      await writeEncryptedToChannel(SHARE_CHANNEL_ID, title, body, replyTo);
+      await writeEncryptedToChannel(SHARE_CHANNEL_ID, title, body, replyTo, image, audio);
     },
     [writeEncryptedToChannel],
   );
 
   const handleSendLabelNote = useCallback(
-    async (title: string, body: string) => {
+    async (title: string, body: string, image?: string, audio?: string) => {
       const replyTo = pendingReplyToRef.current;
       pendingReplyToRef.current = null;
       showToast('Label updated');
-      await writeEncryptedToChannel(LABEL_CHANNEL_ID, title, body, replyTo);
+      await writeEncryptedToChannel(LABEL_CHANNEL_ID, title, body, replyTo, image, audio);
     },
     [showToast, writeEncryptedToChannel],
   );
@@ -603,7 +612,11 @@ export default function App() {
       activeSecretDocIdRef.current = ticketId;
       secretOpenRef.current = true;
       setSecretOpen(true);
-      window.history.pushState({ secretOpen: true }, '');
+      try {
+        window.history.pushState({ secretOpen: true }, '');
+      } catch {
+        // Ignore restricted iframe history errors
+      }
     } catch (error) {
       console.error(error);
       setTicketError('Unable to verify Ticket ID.');
@@ -899,15 +912,22 @@ export default function App() {
         body={secretBody}
         messages={secretMessages}
         onClose={() => {
-          if (window.history.state?.secretOpen) {
-            window.history.back();
-          } else {
-            void closeAndPurgeSecretMessage();
+          try {
+            if (window.history.state?.secretOpen) {
+              window.history.replaceState(null, '');
+            }
+          } catch {
+            // Ignore restricted iframe history errors
           }
+          void closeAndPurgeSecretMessage();
         }}
         onReply={(entry) => {
-          if (window.history.state?.secretOpen) {
-            window.history.replaceState(null, '');
+          try {
+            if (window.history.state?.secretOpen) {
+              window.history.replaceState(null, '');
+            }
+          } catch {
+            // Ignore restricted iframe history errors
           }
           const replySnapshot: ReplyTarget = {
             ...(entry.title?.trim()
@@ -915,7 +935,11 @@ export default function App() {
               : {}),
             ...(entry.body?.trim()
               ? { body: entry.body.trim().slice(0, 200) }
-              : {}),
+              : entry.image
+                ? { body: 'Photo' }
+                : entry.audio
+                  ? { body: 'Audio' }
+                  : {}),
           };
           void closeAndPurgeSecretMessage();
           pendingReplyToRef.current =

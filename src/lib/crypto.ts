@@ -32,6 +32,8 @@ export interface ReplyTarget {
 export interface SecretMessageEntry {
   title: string;
   body: string;
+  image?: string;
+  audio?: string;
   sentAt?: string;
   replyTo?: ReplyTarget;
 }
@@ -40,6 +42,25 @@ export interface SecretNoteContent {
   title: string;
   body: string;
   messages?: SecretMessageEntry[];
+}
+
+const IMAGE_DATA_URL_PATTERN = /^data:image\/(?:jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+const AUDIO_DATA_URL_PATTERN = /^data:audio\/(?:webm|mp4|ogg|mpeg|wav|aac)(?:;[^,]+)?;base64,[A-Za-z0-9+/=]+$/;
+
+export function isSafeImageDataUrl(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length <= 42000 &&
+    IMAGE_DATA_URL_PATTERN.test(value)
+  );
+}
+
+export function isSafeAudioDataUrl(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length <= 44000 &&
+    AUDIO_DATA_URL_PATTERN.test(value)
+  );
 }
 
 const enc = new TextEncoder();
@@ -108,14 +129,24 @@ export async function encryptMessage(
                     : {}),
                 }
               : undefined;
+          const cleanImage = isSafeImageDataUrl(m.image) ? m.image : undefined;
+          const cleanAudio = isSafeAudioDataUrl(m.audio) ? m.audio : undefined;
           return {
             title: (m.title ?? '').slice(0, NOTE_LIMITS.TITLE_MAX),
             body: (m.body ?? '').slice(0, NOTE_LIMITS.BODY_MAX),
+            ...(cleanImage ? { image: cleanImage } : {}),
+            ...(cleanAudio ? { audio: cleanAudio } : {}),
             ...(m.sentAt ? { sentAt: m.sentAt } : {}),
             ...(cleanReply ? { replyTo: cleanReply } : {}),
           };
         })
-        .filter((m) => m.title.length > 0 || m.body.length > 0)
+        .filter(
+          (m) =>
+            m.title.length > 0 ||
+            m.body.length > 0 ||
+            Boolean(m.image) ||
+            Boolean(m.audio),
+        )
     : undefined;
 
   const trimmedMessages = sanitizedMessages ? [...sanitizedMessages] : undefined;
@@ -200,14 +231,24 @@ export async function decryptMessage(
                     : {}),
                 }
               : undefined;
+          const image = isSafeImageDataUrl(m.image) ? m.image : undefined;
+          const audio = isSafeAudioDataUrl(m.audio) ? m.audio : undefined;
           return {
             title: typeof m.title === 'string' ? m.title : '',
             body: typeof m.body === 'string' ? m.body : '',
+            ...(image ? { image } : {}),
+            ...(audio ? { audio } : {}),
             ...(typeof m.sentAt === 'string' ? { sentAt: m.sentAt } : {}),
             ...(replyTo ? { replyTo } : {}),
           };
         })
-        .filter((m) => m.title.length > 0 || m.body.length > 0)
+        .filter(
+          (m) =>
+            m.title.length > 0 ||
+            m.body.length > 0 ||
+            Boolean(m.image) ||
+            Boolean(m.audio),
+        )
     : title.length > 0 || body.length > 0
       ? [{ title, body }]
       : [];
