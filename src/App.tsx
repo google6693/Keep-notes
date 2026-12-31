@@ -47,6 +47,7 @@ import { SearchView } from './components/SearchView';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { LocalVaultModal } from './components/LocalVaultModal';
+import { NewYearPopup } from './components/NewYearPopup';
 import { saveVaultMessageIfEnabled } from './lib/localVault';
 import {
   AccountModal,
@@ -918,6 +919,8 @@ export default function App() {
       />
 
       <OfflineIndicator />
+
+      <NewYearPopup />
 
       {toast && (
         <div

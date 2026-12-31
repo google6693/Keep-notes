@@ -111,16 +111,124 @@ body,
   animation: searchBarSheen 2.4s ease-out forwards;
 }
 
+@keyframes nyEnter {
+  0% {
+    opacity: 0;
+    transform: translateY(22px) scale(0.88);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(-4px) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes nyExit {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(12px) scale(0.95);
+  }
+}
+
+@keyframes nySpark {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.3);
+  }
+  18% {
+    opacity: 1;
+  }
+  75% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--sx)), calc(-50% + var(--sy))) scale(0.1);
+  }
+}
+
+@keyframes nyTextShimmer {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes nyPulse {
+  0% {
+    opacity: 0.7;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.55);
+  }
+}
+
+@keyframes nySheen {
+  0% {
+    transform: translateX(-140%) skewX(-18deg);
+  }
+  100% {
+    transform: translateX(140%) skewX(-18deg);
+  }
+}
+
+.animate-ny-enter {
+  animation: nyEnter 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-ny-exit {
+  animation: nyExit 0.24s ease-in forwards;
+}
+
+.animate-ny-spark {
+  opacity: 0;
+  animation: nySpark 1.9s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.animate-ny-text {
+  animation: nyTextShimmer 4s ease-in-out infinite;
+}
+
+.animate-ny-pulse {
+  animation: nyPulse 1.8s ease-out infinite;
+}
+
+.animate-ny-sheen {
+  animation: nySheen 3.2s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-sheet-up,
   .animate-search-brand,
   .animate-search-hint,
   .animate-search-icons,
-  .animate-search-sheen {
+  .animate-search-sheen,
+  .animate-ny-enter,
+  .animate-ny-exit,
+  .animate-ny-spark,
+  .animate-ny-text,
+  .animate-ny-pulse,
+  .animate-ny-sheen {
     animation: none;
   }
   .animate-search-brand,
-  .animate-search-sheen {
+  .animate-search-sheen,
+  .animate-ny-spark,
+  .animate-ny-sheen {
     opacity: 0;
   }
   .animate-search-hint,

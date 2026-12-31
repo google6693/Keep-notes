@@ -1,8 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Archive,
   ArrowLeft,
-  Brush,
   Check,
   CheckSquare,
   Copy,
@@ -735,7 +733,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   };
 
   const headerPillClass =
-    'inline-flex h-10 w-10 items-center justify-center rounded-full bg-[#1f2022]/90 text-[#c4c7c5] transition hover:bg-[#2c2e31] hover:text-[#e3e3e3] disabled:opacity-35';
+    'inline-flex h-10 w-10 items-center justify-center rounded-[14px] bg-[#242628] text-[#e3e3e3] transition hover:bg-[#2f3134] active:scale-95 disabled:bg-[#1c1e20] disabled:text-[#66696d]';
 
   return (
     <div
@@ -747,12 +745,12 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           type="button"
           onClick={handleSaveAndClose}
           aria-label="Save and go back"
-          className="inline-flex h-11 w-11 items-center justify-center rounded-full text-[#c4c7c5] transition hover:bg-white/8 hover:text-[#e3e3e3]"
+          className="inline-flex h-11 w-11 items-center justify-center rounded-full text-[#e3e3e3] transition hover:bg-white/8"
         >
-          <ArrowLeft className="h-5 w-5" />
+          <ArrowLeft className="h-[22px] w-[22px]" />
         </button>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-2">
           {!checklist && (
             <>
               <button
@@ -762,7 +760,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 aria-label="Undo"
                 className={headerPillClass}
               >
-                <Undo2 className="h-4.5 w-4.5" />
+                <Undo2 className="h-[19px] w-[19px]" />
               </button>
               <button
                 type="button"
@@ -771,7 +769,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 aria-label="Redo"
                 className={headerPillClass}
               >
-                <Redo2 className="h-4.5 w-4.5" />
+                <Redo2 className="h-[19px] w-[19px]" />
               </button>
             </>
           )}
@@ -784,9 +782,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 onClose();
               }}
               aria-label="Restore note"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-[#1f2022]/90 text-[#a8c7fa] transition hover:bg-[#2c2e31]"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-[14px] bg-[#242628] text-[#a8c7fa] transition hover:bg-[#2f3134] active:scale-95"
             >
-              <RotateCcw className="h-4.5 w-4.5" />
+              <RotateCcw className="h-[19px] w-[19px]" />
             </button>
           )}
 
@@ -796,13 +794,21 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 type="button"
                 onClick={() => setPinned((p) => !p)}
                 aria-label={pinned ? 'Unpin note' : 'Pin note'}
-                className={`inline-flex h-10 w-10 items-center justify-center rounded-full transition ${
+                className={`inline-flex h-10 w-10 items-center justify-center rounded-[14px] transition active:scale-95 ${
                   pinned
                     ? 'bg-[#2f4d78] text-[#d3e3fd]'
-                    : 'bg-[#1f2022]/90 text-[#c4c7c5] hover:bg-[#2c2e31] hover:text-[#e3e3e3]'
+                    : 'bg-[#242628] text-[#e3e3e3] hover:bg-[#2f3134]'
                 }`}
               >
-                <Pin className="h-4.5 w-4.5" fill={pinned ? 'currentColor' : 'none'} />
+                <Pin className="h-[19px] w-[19px]" fill={pinned ? 'currentColor' : 'none'} />
+              </button>
+              <button
+                type="button"
+                onClick={() => onToast('Collaborators unavailable in guest mode')}
+                aria-label="Add collaborator"
+                className={headerPillClass}
+              >
+                <UserPlus className="h-[19px] w-[19px]" />
               </button>
               <button
                 type="button"
@@ -813,7 +819,21 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 aria-label="Archive note"
                 className={headerPillClass}
               >
-                <Archive className="h-4.5 w-4.5" />
+                <svg
+                  viewBox="0 0 24 24"
+                  className="h-[20px] w-[20px]"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.85"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <rect x="4" y="4" width="16" height="16" rx="2.5" />
+                  <path d="M8.5 8.5h7" />
+                  <path d="M12 11v5.5" />
+                  <path d="M9.5 14 12 16.5 14.5 14" />
+                </svg>
               </button>
             </>
           )}
@@ -828,7 +848,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             aria-label="More options"
             className={headerPillClass}
           >
-            <MoreVertical className="h-4.5 w-4.5" />
+            <MoreVertical className="h-[20px] w-[20px]" />
           </button>
         </div>
 
@@ -1193,16 +1213,30 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               : 'pb-safe bottom-4 transition-[bottom] duration-150'
         }`}
       >
-        <div className="flex h-13 max-w-full items-center gap-0.5 rounded-full border border-white/10 bg-[#1f2022]/95 px-1.5 shadow-2xl backdrop-blur-md sm:px-2">
+        <div className="flex h-[54px] max-w-full items-center gap-0.5 rounded-full bg-[#242628] px-2.5 shadow-[0_8px_24px_rgba(0,0,0,0.45)] ring-1 ring-white/[0.05] sm:gap-1 sm:px-3">
           <button
             type="button"
             onClick={handleToggleChecklistMode}
             aria-label={checklist ? 'Switch to plain text' : 'Switch to checklist'}
-            className={`inline-flex h-9 w-9 items-center justify-center rounded-full transition hover:bg-white/8 sm:h-10 sm:w-10 ${
-              checklist ? 'text-[#a8c7fa]' : 'text-[#c4c7c5] hover:text-[#e3e3e3]'
+            className={`inline-flex h-10 w-10 items-center justify-center rounded-full transition hover:bg-white/8 active:scale-95 ${
+              checklist ? 'text-[#a8c7fa]' : 'text-[#e3e3e3]'
             }`}
           >
-            <CheckSquare className="h-5 w-5" />
+            <svg
+              viewBox="0 0 24 24"
+              className="h-[22px] w-[22px]"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.9"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M3.5 7.5 5.2 9.2 8.5 5.8" />
+              <path d="M12 7.5h8" />
+              <path d="M3.5 16.5 5.2 18.2 8.5 14.8" />
+              <path d="M12 16.5h8" />
+            </svg>
           </button>
           <input
             ref={fileInputRef}
@@ -1215,27 +1249,25 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             type="button"
             onClick={() => fileInputRef.current?.click()}
             aria-label="Add image"
-            className={`inline-flex h-9 w-9 items-center justify-center rounded-full transition hover:bg-white/8 sm:h-10 sm:w-10 ${
-              attachedImage
-                ? 'text-[#a8c7fa]'
-                : 'text-[#c4c7c5] hover:text-[#e3e3e3]'
+            className={`inline-flex h-10 w-10 items-center justify-center rounded-full transition hover:bg-white/8 active:scale-95 ${
+              attachedImage ? 'text-[#a8c7fa]' : 'text-[#e3e3e3]'
             }`}
           >
-            <Image className="h-5 w-5" />
+            <Image className="h-[21px] w-[21px]" strokeWidth={1.85} />
           </button>
           <button
             type="button"
             onClick={() => void handleStartRecording()}
             aria-label={recording ? 'Stop recording' : 'Voice note'}
-            className={`inline-flex h-9 w-9 items-center justify-center rounded-full transition hover:bg-white/8 sm:h-10 sm:w-10 ${
+            className={`inline-flex h-10 w-10 items-center justify-center rounded-full transition hover:bg-white/8 active:scale-95 ${
               recording
                 ? 'bg-[#f28b82]/20 text-[#f28b82]'
                 : attachedAudio
                   ? 'text-[#a8c7fa]'
-                  : 'text-[#c4c7c5] hover:text-[#e3e3e3]'
+                  : 'text-[#e3e3e3]'
             }`}
           >
-            <Mic className="h-5 w-5" />
+            <Mic className="h-[21px] w-[21px]" strokeWidth={1.85} />
           </button>
           <button
             type="button"
@@ -1245,55 +1277,53 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               setDrawingOpen(true);
             }}
             aria-label="Drawing"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-full text-[#c4c7c5] transition hover:bg-white/8 hover:text-[#e3e3e3] sm:h-10 sm:w-10"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-full text-[#e3e3e3] transition hover:bg-white/8 active:scale-95"
           >
-            <Brush className="h-5 w-5" />
+            <svg
+              viewBox="0 0 24 24"
+              className="h-[22px] w-[22px]"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.9"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M4 17c2.5-3 4.5 1 6.5-1.5S13 11 15 9" />
+              <path d="M13.5 14.5 19.5 8.5a1.8 1.8 0 0 0-2.5-2.5l-6 6-.8 3.3 3.3-.8Z" />
+            </svg>
           </button>
           <button
             type="button"
             onClick={() => setColorOpen((c) => !c)}
             aria-label="Background color"
-            className={`inline-flex h-9 w-9 items-center justify-center rounded-full transition hover:bg-white/8 sm:h-10 sm:w-10 ${
-              colorOpen ? 'text-[#a8c7fa]' : 'text-[#c4c7c5] hover:text-[#e3e3e3]'
+            className={`inline-flex h-10 w-10 items-center justify-center rounded-full transition hover:bg-white/8 active:scale-95 ${
+              colorOpen ? 'text-[#a8c7fa]' : 'text-[#e3e3e3]'
             }`}
           >
-            <Palette className="h-5 w-5" />
+            <Palette className="h-[21px] w-[21px]" strokeWidth={1.85} />
           </button>
+
+          <div className="mx-1 h-5.5 w-px bg-white/15" />
+
           <button
             type="button"
             onClick={handleToggleShuffle}
             aria-label="Toggle alternate keyboard"
-            className={`inline-flex h-9 w-9 items-center justify-center rounded-full transition hover:bg-white/8 sm:h-10 sm:w-10 ${
-              shuffleOpen
-                ? 'bg-[#2f4d78] text-[#d3e3fd]'
-                : 'text-[#c4c7c5] hover:text-[#e3e3e3]'
+            className={`inline-flex h-10 w-10 items-center justify-center rounded-full transition hover:bg-white/8 active:scale-95 ${
+              shuffleOpen ? 'bg-[#2f4d78] text-[#d3e3fd]' : 'text-[#e3e3e3]'
             }`}
           >
-            <Keyboard className="h-5 w-5" />
-          </button>
-
-          <div className="mx-0.5 h-5 w-px bg-white/15 sm:mx-1" />
-
-          <button
-            type="button"
-            onClick={() => {
-              onDelete(note?.id);
-              onClose();
-            }}
-            aria-label={isTrashed ? 'Delete forever' : 'Delete note'}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-full text-[#c4c7c5] transition hover:bg-white/8 hover:text-[#f28b82] sm:h-10 sm:w-10"
-          >
-            <Trash2 className="h-4.5 w-4.5" />
+            <Keyboard className="h-[21px] w-[21px]" strokeWidth={1.85} />
           </button>
 
           <button
             type="button"
             onClick={handleSaveAndClose}
             aria-label="Save note"
-            className="ml-0.5 inline-flex h-9 shrink-0 items-center gap-1 rounded-full bg-[#2f4d78] px-2.5 text-xs font-medium text-[#d3e3fd] transition hover:brightness-110 active:scale-95 sm:ml-1 sm:px-3.5"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-full text-[#e3e3e3] transition hover:bg-white/8 active:scale-95"
           >
-            <Check className="h-3.5 w-3.5" />
-            <span>Save</span>
+            <Check className="h-[21px] w-[21px]" strokeWidth={2} />
           </button>
         </div>
       </div>
