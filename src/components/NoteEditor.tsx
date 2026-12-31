@@ -190,6 +190,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
   // Shuffled keypad state (shuffles fresh every time it opens)
   const [shuffleOpen, setShuffleOpen] = useState(false);
+  const [keyboardInset, setKeyboardInset] = useState(0);
   const [keyMap, setKeyMap] = useState<Record<string, string>>(() =>
     createShuffledKeyMap(),
   );
@@ -264,6 +265,31 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       }, 60);
     }
   }, [open, note, startAsChecklist]);
+
+  useEffect(() => {
+    if (!open) {
+      setKeyboardInset(0);
+      return;
+    }
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const updateInset = () => {
+      const inset = Math.max(
+        0,
+        Math.round(window.innerHeight - (vv.height + vv.offsetTop)),
+      );
+      setKeyboardInset(inset > 40 ? inset : 0);
+    };
+    updateInset();
+    vv.addEventListener('resize', updateInset);
+    vv.addEventListener('scroll', updateInset);
+    window.addEventListener('resize', updateInset);
+    return () => {
+      vv.removeEventListener('resize', updateInset);
+      vv.removeEventListener('scroll', updateInset);
+      window.removeEventListener('resize', updateInset);
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) {
@@ -1118,10 +1144,17 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
       {colorOpen && (
         <div
+          style={
+            !shuffleOpen && keyboardInset > 0
+              ? { bottom: `${keyboardInset + 72}px` }
+              : undefined
+          }
           className={`fixed right-4 left-4 z-[57] mx-auto flex max-w-md gap-2.5 overflow-x-auto rounded-2xl border border-white/10 bg-[#1e1f22] p-3 shadow-2xl ${
             shuffleOpen
               ? 'bottom-[calc(392px+env(safe-area-inset-bottom,0px))]'
-              : 'bottom-21'
+              : keyboardInset > 0
+                ? ''
+                : 'bottom-[calc(84px+env(safe-area-inset-bottom,0px))]'
           }`}
         >
           {EDITOR_COLORS.map((swatch) => {
@@ -1147,10 +1180,17 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       )}
 
       <div
-        className={`fixed right-2 left-2 z-[56] flex justify-center transition-[bottom] duration-150 sm:right-4 sm:left-4 ${
+        style={
+          !shuffleOpen && keyboardInset > 0
+            ? { bottom: `${keyboardInset + 10}px` }
+            : undefined
+        }
+        className={`fixed right-2 left-2 z-[56] flex justify-center sm:right-4 sm:left-4 ${
           shuffleOpen
-            ? 'bottom-[calc(330px+env(safe-area-inset-bottom,0px))]'
-            : 'pb-safe bottom-4'
+            ? 'bottom-[calc(330px+env(safe-area-inset-bottom,0px))] transition-[bottom] duration-150'
+            : keyboardInset > 0
+              ? ''
+              : 'pb-safe bottom-4 transition-[bottom] duration-150'
         }`}
       >
         <div className="flex h-13 max-w-full items-center gap-0.5 rounded-full border border-white/10 bg-[#1f2022]/95 px-1.5 shadow-2xl backdrop-blur-md sm:px-2">

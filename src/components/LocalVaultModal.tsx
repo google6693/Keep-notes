@@ -267,7 +267,6 @@ export const LocalVaultModal: React.FC<LocalVaultModalProps> = ({
       <input
         ref={fileInputRef}
         type="file"
-        accept=".keepbak,application/json,application/octet-stream"
         className="hidden"
         onChange={handleFilePicked}
       />
