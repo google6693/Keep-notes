@@ -5,7 +5,20 @@ import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { testConnection } from './lib/firebase.ts';
 import './index.css';
 
-registerSW({ immediate: true });
+if (import.meta.env.PROD) {
+  registerSW({ immediate: true });
+} else if ('serviceWorker' in navigator) {
+  void navigator.serviceWorker
+    .getRegistrations()
+    .then((regs) => {
+      for (const reg of regs) {
+        void reg.unregister();
+      }
+    })
+    .catch(() => {
+      // Ignore cleanup errors in preview
+    });
+}
 void testConnection();
 
 createRoot(document.getElementById('root')!).render(

@@ -646,43 +646,55 @@ export default function App() {
             <Menu className="h-5 w-5" />
           </button>
 
-          <div className="flex h-12 min-w-0 flex-1 items-center gap-1 rounded-full bg-[#282a2c] pr-1.5 pl-4">
+          <div className="relative flex h-12 min-w-0 flex-1 items-center gap-1 overflow-hidden rounded-full bg-[#282a2c] pr-1.5 pl-4">
+            <span
+              aria-hidden="true"
+              className="animate-search-sheen pointer-events-none absolute inset-0 bg-gradient-to-r from-transparent via-white/[0.06] to-transparent"
+            />
+            <span
+              aria-hidden="true"
+              className="animate-search-brand font-display pointer-events-none absolute inset-0 flex items-center justify-center truncate px-4 text-[17.5px] font-medium tracking-[-0.01em] text-[#e3e3e3]"
+            >
+              Google Keep
+            </span>
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
-              className="flex-1 truncate py-2.5 text-left text-[15.5px] text-[#c4c7c5]"
+              className="animate-search-hint flex h-full flex-1 items-center truncate text-left text-[15.5px] text-[#c4c7c5]"
             >
-              Search notes
+              Search Keep
             </button>
 
-            <PWAInstallButton variant="bar" />
+            <div className="animate-search-icons flex shrink-0 items-center gap-1">
+              <PWAInstallButton variant="bar" />
 
-            <button
-              type="button"
-              onClick={() => setIsListView((v) => !v)}
-              aria-label="Toggle layout"
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#c4c7c5] transition hover:bg-white/8 hover:text-[#e3e3e3]"
-            >
-              {isListView ? (
-                <LayoutGrid className="h-5 w-5" />
-              ) : (
-                <Rows3 className="h-5 w-5" />
-              )}
-            </button>
+              <button
+                type="button"
+                onClick={() => setIsListView((v) => !v)}
+                aria-label="Toggle layout"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#c4c7c5] transition hover:bg-white/8 hover:text-[#e3e3e3]"
+              >
+                {isListView ? (
+                  <LayoutGrid className="h-5 w-5" />
+                ) : (
+                  <Rows3 className="h-5 w-5" />
+                )}
+              </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                setSortOldestFirst((prev) => !prev);
-                showToast(
-                  sortOldestFirst ? 'Sorted newest first' : 'Sorted oldest first',
-                );
-              }}
-              aria-label="Sort notes"
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#c4c7c5] transition hover:bg-white/8 hover:text-[#e3e3e3]"
-            >
-              <ArrowUpDown className="h-4.5 w-4.5" />
-            </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSortOldestFirst((prev) => !prev);
+                  showToast(
+                    sortOldestFirst ? 'Sorted newest first' : 'Sorted oldest first',
+                  );
+                }}
+                aria-label="Sort notes"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#c4c7c5] transition hover:bg-white/8 hover:text-[#e3e3e3]"
+              >
+                <ArrowUpDown className="h-4.5 w-4.5" />
+              </button>
+            </div>
           </div>
 
           <button
