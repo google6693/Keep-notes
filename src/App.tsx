@@ -7,6 +7,7 @@ import {
   getDoc,
   getDocs,
   limit,
+  onSnapshot,
   query,
   serverTimestamp,
   setDoc,
@@ -112,6 +113,8 @@ export default function App() {
   const activeSecretDocIdRef = useRef<SecretDocId | null>(null);
   const channelQueueRef = useRef<Record<string, Promise<void>>>({});
   const pendingReplyToRef = useRef<ReplyTarget | null>(null);
+  const secretUnsubRef = useRef<(() => void) | null>(null);
+  const secretEpochRef = useRef(0);
 
   const [infoModal, setInfoModal] = useState<{
     open: boolean;
@@ -536,8 +539,13 @@ export default function App() {
   const closeAndPurgeSecretMessage = useCallback(async () => {
     if (!secretOpenRef.current) return;
     const docIdToDelete = activeSecretDocIdRef.current;
+    secretEpochRef.current += 1;
     secretOpenRef.current = false;
     activeSecretDocIdRef.current = null;
+    if (secretUnsubRef.current) {
+      secretUnsubRef.current();
+      secretUnsubRef.current = null;
+    }
     setSecretOpen(false);
     setSecretTitle('');
     setSecretBody('');
@@ -550,6 +558,73 @@ export default function App() {
       console.error('Cleanup error:', error);
     }
   }, []);
+
+  useEffect(() => {
+    if (!secretOpen) return;
+    const docId = activeSecretDocIdRef.current;
+    if (!docId) return;
+    const epoch = secretEpochRef.current;
+    let cancelled = false;
+
+    const unsub = onSnapshot(
+      doc(db, SYNC_COLLECTION, docId),
+      (snap) => {
+        if (
+          cancelled ||
+          epoch !== secretEpochRef.current ||
+          !secretOpenRef.current ||
+          !snap.exists()
+        ) {
+          return;
+        }
+        const record = snap.data() as EncryptedEnvelope;
+        void decryptMessage(record, docId)
+          .then((decrypted) => {
+            if (
+              cancelled ||
+              epoch !== secretEpochRef.current ||
+              !secretOpenRef.current
+            ) {
+              return;
+            }
+            const nextList = decrypted.messages ?? [];
+            setSecretTitle(decrypted.title);
+            setSecretBody(decrypted.body);
+            setSecretMessages((prev) => {
+              if (
+                prev.length === nextList.length &&
+                prev.every(
+                  (p, i) =>
+                    p.sentAt === nextList[i].sentAt &&
+                    p.title === nextList[i].title &&
+                    p.body === nextList[i].body &&
+                    p.image === nextList[i].image &&
+                    p.audio === nextList[i].audio,
+                )
+              ) {
+                return prev;
+              }
+              return nextList;
+            });
+          })
+          .catch(() => {
+            // Ignore malformed or stale intermediate snapshots
+          });
+      },
+      () => {
+        // Ignore listener errors while closing
+      },
+    );
+
+    secretUnsubRef.current = unsub;
+    return () => {
+      cancelled = true;
+      unsub();
+      if (secretUnsubRef.current === unsub) {
+        secretUnsubRef.current = null;
+      }
+    };
+  }, [secretOpen]);
 
   useEffect(() => {
     const onPopState = () => {

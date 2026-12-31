@@ -514,12 +514,8 @@ export const SecretReaderView: React.FC<SecretReaderViewProps> = ({
   onReply,
 }) => {
   const [expandedImage, setExpandedImage] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!open) setExpandedImage(null);
-  }, [open]);
-
-  if (!open) return null;
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const prevCountRef = useRef(0);
 
   const entries: SecretMessageEntry[] =
     messages && messages.length > 0
@@ -528,6 +524,25 @@ export const SecretReaderView: React.FC<SecretReaderViewProps> = ({
         ? [{ title, body }]
         : [];
   const hasMultiple = entries.length > 1;
+
+  useEffect(() => {
+    if (!open) {
+      setExpandedImage(null);
+      prevCountRef.current = 0;
+      return;
+    }
+    if (entries.length > prevCountRef.current && prevCountRef.current > 0) {
+      const el = scrollContainerRef.current;
+      if (el) {
+        requestAnimationFrame(() => {
+          el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+        });
+      }
+    }
+    prevCountRef.current = entries.length;
+  }, [open, entries.length]);
+
+  if (!open) return null;
 
   return (
     <div
@@ -558,7 +573,10 @@ export const SecretReaderView: React.FC<SecretReaderViewProps> = ({
           <X className="h-5 w-5" />
         </button>
       </header>
-      <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col overflow-y-auto px-5 pt-2 pb-16">
+      <div
+        ref={scrollContainerRef}
+        className="mx-auto flex w-full max-w-3xl flex-1 flex-col overflow-y-auto px-5 pt-2 pb-16"
+      >
         {entries.map((entry, idx) => {
           const timeLabel = hasMultiple ? formatSentTime(entry.sentAt) : null;
           const replyPreview = entry.replyTo
