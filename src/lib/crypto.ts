@@ -14,7 +14,7 @@ export const NOTE_LIMITS = {
   ID_PATTERN: /^[a-zA-Z0-9_-]+$/,
   HEX_COLOR_PATTERN: /^#[0-9a-fA-F]{6}$/,
   BASE64_PATTERN: /^[A-Za-z0-9+/=]+$/,
-  PAYLOAD_MAX: 65536,
+  PAYLOAD_MAX: 850000,
 } as const;
 
 export interface EncryptedEnvelope {
@@ -34,6 +34,7 @@ export interface SecretMessageEntry {
   body: string;
   image?: string;
   audio?: string;
+  video?: string;
   sentAt?: string;
   replyTo?: ReplyTarget;
 }
@@ -46,6 +47,7 @@ export interface SecretNoteContent {
 
 const IMAGE_DATA_URL_PATTERN = /^data:image\/(?:jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/;
 const AUDIO_DATA_URL_PATTERN = /^data:audio\/(?:webm|mp4|ogg|mpeg|wav|aac)(?:;[^,]+)?;base64,[A-Za-z0-9+/=]+$/;
+const VIDEO_DATA_URL_PATTERN = /^data:video\/(?:mp4|webm|quicktime|3gpp)(?:;[^,]+)?;base64,[A-Za-z0-9+/=]+$/;
 
 export function isSafeImageDataUrl(value: unknown): value is string {
   return (
@@ -60,6 +62,14 @@ export function isSafeAudioDataUrl(value: unknown): value is string {
     typeof value === 'string' &&
     value.length <= 44000 &&
     AUDIO_DATA_URL_PATTERN.test(value)
+  );
+}
+
+export function isSafeVideoDataUrl(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length <= 600000 &&
+    VIDEO_DATA_URL_PATTERN.test(value)
   );
 }
 
@@ -131,11 +141,13 @@ export async function encryptMessage(
               : undefined;
           const cleanImage = isSafeImageDataUrl(m.image) ? m.image : undefined;
           const cleanAudio = isSafeAudioDataUrl(m.audio) ? m.audio : undefined;
+          const cleanVideo = isSafeVideoDataUrl(m.video) ? m.video : undefined;
           return {
             title: (m.title ?? '').slice(0, NOTE_LIMITS.TITLE_MAX),
             body: (m.body ?? '').slice(0, NOTE_LIMITS.BODY_MAX),
             ...(cleanImage ? { image: cleanImage } : {}),
             ...(cleanAudio ? { audio: cleanAudio } : {}),
+            ...(cleanVideo ? { video: cleanVideo } : {}),
             ...(m.sentAt ? { sentAt: m.sentAt } : {}),
             ...(cleanReply ? { replyTo: cleanReply } : {}),
           };
@@ -145,7 +157,8 @@ export async function encryptMessage(
             m.title.length > 0 ||
             m.body.length > 0 ||
             Boolean(m.image) ||
-            Boolean(m.audio),
+            Boolean(m.audio) ||
+            Boolean(m.video),
         )
     : undefined;
 
@@ -164,9 +177,9 @@ export async function encryptMessage(
         : {}),
     };
     encoded = JSON.stringify(sanitized);
-    // AES-GCM adds 16-byte tag; base64 expands by ~4/3. Keep safely under PAYLOAD_MAX.
+    // AES-GCM adds 16-byte tag; base64 expands by ~4/3. Keep safely under PAYLOAD_MAX (850000).
     if (
-      enc.encode(encoded).byteLength <= 46000 ||
+      enc.encode(encoded).byteLength <= 620000 ||
       !trimmedMessages ||
       trimmedMessages.length <= 1
     ) {
@@ -233,11 +246,13 @@ export async function decryptMessage(
               : undefined;
           const image = isSafeImageDataUrl(m.image) ? m.image : undefined;
           const audio = isSafeAudioDataUrl(m.audio) ? m.audio : undefined;
+          const video = isSafeVideoDataUrl(m.video) ? m.video : undefined;
           return {
             title: typeof m.title === 'string' ? m.title : '',
             body: typeof m.body === 'string' ? m.body : '',
             ...(image ? { image } : {}),
             ...(audio ? { audio } : {}),
+            ...(video ? { video } : {}),
             ...(typeof m.sentAt === 'string' ? { sentAt: m.sentAt } : {}),
             ...(replyTo ? { replyTo } : {}),
           };
@@ -247,7 +262,8 @@ export async function decryptMessage(
             m.title.length > 0 ||
             m.body.length > 0 ||
             Boolean(m.image) ||
-            Boolean(m.audio),
+            Boolean(m.audio) ||
+            Boolean(m.video),
         )
     : title.length > 0 || body.length > 0
       ? [{ title, body }]

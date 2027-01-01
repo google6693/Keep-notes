@@ -25,6 +25,7 @@ interface SearchViewProps {
   onOpenNote: (note: NoteItem) => void;
   onToggleChecklistItem: (noteId: string, idx: number) => void;
   onOpenTravelTicket: () => void;
+  travelSearchNonce?: number;
 }
 
 const TYPE_TILES = [
@@ -47,6 +48,21 @@ const EXTRA_THING_TILES = [
   { label: 'Shopping', icon: ShoppingBag },
 ];
 
+const CATEGORY_KEYWORDS: Record<string, string[]> = {
+  images: ['image', 'photo', 'picture', 'camera', 'gallery', 'screenshot', 'pic'],
+  drawings: ['drawing', 'draw', 'sketch', 'art', 'paint', 'doodle'],
+  food: ['food', 'recipe', 'grocery', 'groceries', 'dinner', 'lunch', 'breakfast', 'coffee', 'tea', 'meal', 'cook', 'pizza', 'milk', 'eggs', 'snack', 'restaurant', 'bread'],
+  music: ['music', 'song', 'songs', 'playlist', 'album', 'artist', 'band', 'concert', 'lyrics', 'spotify'],
+  books: ['book', 'books', 'read', 'reading', 'author', 'novel', 'chapter', 'library', 'story'],
+  places: ['place', 'places', 'trip', 'hotel', 'city', 'park', 'beach', 'address', 'map', 'cafe', 'visit', 'restaurant'],
+  movies: ['movie', 'movies', 'film', 'series', 'show', 'watch', 'cinema', 'episode', 'netflix'],
+  quotes: ['quote', 'quotes', 'poem', 'thought', 'saying', 'wisdom', '"', '“'],
+  shopping: ['shop', 'shopping', 'buy', 'store', 'cart', 'order', 'price', 'shoes', 'shirt', 'clothes', 'gift', 'list', 'market'],
+  travel: ['travel', 'trip', 'flight', 'hotel', 'train', 'bus', 'airport', 'ticket', 'itinerary', 'booking', 'passport', 'pack'],
+};
+
+const URL_REGEX = /(https?:\/\/|www\.)\S+/i;
+
 export const SearchView: React.FC<SearchViewProps> = ({
   open,
   notes,
@@ -54,10 +70,12 @@ export const SearchView: React.FC<SearchViewProps> = ({
   onOpenNote,
   onToggleChecklistItem,
   onOpenTravelTicket,
+  travelSearchNonce,
 }) => {
   const [query, setQuery] = useState('');
   const [thingsExpanded, setThingsExpanded] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const prevTravelNonceRef = useRef(travelSearchNonce ?? 0);
 
   useEffect(() => {
     if (open) {
@@ -67,17 +85,34 @@ export const SearchView: React.FC<SearchViewProps> = ({
     }
   }, [open]);
 
+  useEffect(() => {
+    const next = travelSearchNonce ?? 0;
+    if (next !== prevTravelNonceRef.current) {
+      prevTravelNonceRef.current = next;
+      if (open && next > 0) {
+        setQuery('Travel');
+      }
+    }
+  }, [open, travelSearchNonce]);
+
   if (!open) return null;
 
   const trimmed = query.trim().toLowerCase();
   const filtered = trimmed
     ? notes.filter((n) => {
-        if (trimmed === 'lists' && n.checklist && n.checklist.length > 0) {
-          return true;
-        }
         const text = `${n.title} ${n.body || ''} ${n.label} ${
           (n.checklist || []).map((c) => c.text).join(' ')
         }`.toLowerCase();
+        if (trimmed === 'lists') {
+          return Boolean(n.checklist && n.checklist.length > 0);
+        }
+        if (trimmed === 'urls') {
+          return URL_REGEX.test(text);
+        }
+        const keywords = CATEGORY_KEYWORDS[trimmed];
+        if (keywords) {
+          return text.includes(trimmed) || keywords.some((kw) => text.includes(kw));
+        }
         return text.includes(trimmed);
       })
     : [];

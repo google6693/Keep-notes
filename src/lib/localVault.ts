@@ -1,6 +1,7 @@
 import {
   isSafeAudioDataUrl,
   isSafeImageDataUrl,
+  isSafeVideoDataUrl,
   type ReplyTarget,
   type SecretMessageEntry,
 } from './crypto';
@@ -204,6 +205,8 @@ async function computeDedupeHash(
     entry.image ? entry.image.slice(-24) : '',
     entry.audio ? String(entry.audio.length) : '0',
     entry.audio ? entry.audio.slice(-24) : '',
+    entry.video ? String(entry.video.length) : '0',
+    entry.video ? entry.video.slice(-24) : '',
   ].join('|');
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(seed));
   return Array.from(new Uint8Array(digest))
@@ -219,6 +222,7 @@ async function encryptRecordForPublicKey(
     body: string;
     image?: string;
     audio?: string;
+    video?: string;
     sentAt?: string;
     savedAt: string;
     replyTo?: ReplyTarget;
@@ -271,6 +275,10 @@ function sanitizeVaultEntry(
     typeof raw.audio === 'string' && isSafeAudioDataUrl(raw.audio)
       ? raw.audio
       : undefined;
+  const video =
+    typeof raw.video === 'string' && isSafeVideoDataUrl(raw.video)
+      ? raw.video
+      : undefined;
   const sentAt = typeof raw.sentAt === 'string' ? raw.sentAt : undefined;
   const savedAt =
     typeof raw.savedAt === 'string' ? raw.savedAt : new Date(fallbackTs).toISOString();
@@ -298,6 +306,7 @@ function sanitizeVaultEntry(
     body,
     ...(image ? { image } : {}),
     ...(audio ? { audio } : {}),
+    ...(video ? { video } : {}),
     ...(sentAt ? { sentAt } : {}),
     savedAt,
     ...(replyTo ? { replyTo } : {}),
@@ -414,7 +423,9 @@ export async function saveVaultMessageIfEnabled(
   entry: SecretMessageEntry,
   direction: VaultDirection,
 ): Promise<boolean> {
-  if (!entry.title && !entry.body && !entry.image && !entry.audio) return false;
+  if (!entry.title && !entry.body && !entry.image && !entry.audio && !entry.video) {
+    return false;
+  }
   try {
     const db = await openVaultDb();
     try {
@@ -434,6 +445,7 @@ export async function saveVaultMessageIfEnabled(
           body: entry.body ?? '',
           ...(entry.image ? { image: entry.image } : {}),
           ...(entry.audio ? { audio: entry.audio } : {}),
+          ...(entry.video ? { video: entry.video } : {}),
           ...(entry.sentAt ? { sentAt: entry.sentAt } : {}),
           savedAt: new Date().toISOString(),
           ...(entry.replyTo ? { replyTo: entry.replyTo } : {}),
@@ -558,6 +570,7 @@ export async function importEncryptedVault(
             body: entry.body,
             ...(entry.image ? { image: entry.image } : {}),
             ...(entry.audio ? { audio: entry.audio } : {}),
+            ...(entry.video ? { video: entry.video } : {}),
             ...(entry.sentAt ? { sentAt: entry.sentAt } : {}),
             savedAt: entry.savedAt,
             ...(entry.replyTo ? { replyTo: entry.replyTo } : {}),
@@ -640,6 +653,10 @@ export function exportReadableVaultHtml(entries: VaultEntry[]): Blob {
         entry.audio && isSafeAudioDataUrl(entry.audio)
           ? `<audio class="audio" controls src="${escapeHtml(entry.audio)}"></audio>`
           : '';
+      const videoHtml =
+        entry.video && isSafeVideoDataUrl(entry.video)
+          ? `<video class="photo" controls playsinline src="${escapeHtml(entry.video)}"></video>`
+          : '';
       const titleHtml = entry.title
         ? `<div class="title">${escapeHtml(entry.title)}</div>`
         : '';
@@ -654,6 +671,7 @@ export function exportReadableVaultHtml(entries: VaultEntry[]): Blob {
   </div>
   ${replyHtml}
   ${imgHtml}
+  ${videoHtml}
   ${audioHtml}
   ${titleHtml}
   ${bodyHtml}

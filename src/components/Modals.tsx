@@ -231,7 +231,8 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, onAction 
             type="button"
             onClick={() => {
               onClose();
-              onAction('Copied');
+              void navigator.clipboard?.writeText(window.location.href).catch(() => undefined);
+              onAction('Link copied');
             }}
             className="flex flex-1 flex-col items-center gap-1.5 rounded-2xl bg-[#282a2c] px-2 py-3 text-xs transition hover:bg-[#323538]"
           >
@@ -242,7 +243,14 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, onAction 
             type="button"
             onClick={() => {
               onClose();
-              onAction('Quick Share ready');
+              if (navigator.share) {
+                void navigator
+                  .share({ title: 'Keep Notes', url: window.location.href })
+                  .catch(() => undefined);
+              } else {
+                void navigator.clipboard?.writeText(window.location.href).catch(() => undefined);
+                onAction('Link copied');
+              }
             }}
             className="flex flex-1 flex-col items-center gap-1.5 rounded-2xl bg-[#282a2c] px-2 py-3 text-xs transition hover:bg-[#323538]"
           >
@@ -253,6 +261,7 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, onAction 
             type="button"
             onClick={() => {
               onClose();
+              void navigator.clipboard?.writeText(window.location.href).catch(() => undefined);
               onAction('Link copied');
             }}
             className="flex flex-1 flex-col items-center gap-1.5 rounded-2xl bg-[#282a2c] px-2 py-3 text-xs transition hover:bg-[#323538]"
@@ -269,6 +278,14 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, onAction 
               type="button"
               onClick={() => {
                 onClose();
+                if (label === 'Print') {
+                  try {
+                    window.print();
+                  } catch {
+                    onAction('Print unavailable');
+                  }
+                  return;
+                }
                 if (msg) onAction(msg);
               }}
               className="flex flex-col items-center gap-2 text-[11.5px] text-[#e3e3e3]"
@@ -300,6 +317,7 @@ interface TicketModalProps {
   onChange: (v: string) => void;
   onClose: () => void;
   onSubmit: () => void;
+  onBrowseTravelNotes?: () => void;
 }
 
 export const TicketModal: React.FC<TicketModalProps> = ({
@@ -310,6 +328,7 @@ export const TicketModal: React.FC<TicketModalProps> = ({
   onChange,
   onClose,
   onSubmit,
+  onBrowseTravelNotes,
 }) => {
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -348,22 +367,35 @@ export const TicketModal: React.FC<TicketModalProps> = ({
         />
         {error && <p className="mt-2 text-[12.5px] text-[#f28b82]">{error}</p>}
 
-        <div className="mt-4 flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-full px-4 py-2 text-sm font-medium text-[#a8c7fa] transition hover:bg-[#a8c7fa]/10"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            disabled={loading}
-            onClick={onSubmit}
-            className="rounded-full bg-[#2f4d78] px-4.5 py-2 text-sm font-medium text-[#d3e3fd] transition hover:brightness-110 disabled:opacity-60"
-          >
-            {loading ? 'Opening...' : 'Open'}
-          </button>
+        <div className="mt-4 flex items-center justify-between gap-2">
+          {onBrowseTravelNotes ? (
+            <button
+              type="button"
+              onClick={onBrowseTravelNotes}
+              className="rounded-full px-3 py-2 text-[13px] font-medium text-[#c4c7c5] transition hover:bg-white/6 hover:text-[#e3e3e3]"
+            >
+              Travel notes
+            </button>
+          ) : (
+            <span />
+          )}
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-full px-4 py-2 text-sm font-medium text-[#a8c7fa] transition hover:bg-[#a8c7fa]/10"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={loading}
+              onClick={onSubmit}
+              className="rounded-full bg-[#2f4d78] px-4.5 py-2 text-sm font-medium text-[#d3e3fd] transition hover:brightness-110 disabled:opacity-60"
+            >
+              {loading ? 'Opening...' : 'Open'}
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -506,6 +538,23 @@ export const VoiceMessagePlayer: React.FC<{ src: string }> = ({ src }) => {
   );
 };
 
+export const VideoMessagePlayer: React.FC<{ src: string }> = ({ src }) => (
+  <div
+    className="mb-2.5 w-fit max-w-full overflow-hidden rounded-2xl border border-white/10 bg-black/40"
+    onContextMenu={(e) => e.preventDefault()}
+  >
+    <video
+      src={src}
+      controls
+      playsInline
+      controlsList="nodownload noplaybackrate noremoteplayback"
+      disablePictureInPicture
+      onContextMenu={(e) => e.preventDefault()}
+      className="block max-h-[60vh] w-auto max-w-full object-contain"
+    />
+  </div>
+);
+
 export const SecretReaderView: React.FC<SecretReaderViewProps> = ({
   open,
   title,
@@ -633,6 +682,7 @@ export const SecretReaderView: React.FC<SecretReaderViewProps> = ({
                   />
                 </div>
               )}
+              {entry.video && <VideoMessagePlayer src={entry.video} />}
               {entry.audio && <VoiceMessagePlayer src={entry.audio} />}
               {entry.title && (
                 <div className="font-display mb-2 text-[22px] font-medium text-[#e3e3e3]">

@@ -21,7 +21,7 @@ import {
   wipeLocalVault,
   type VaultEntry,
 } from '../lib/localVault';
-import { VoiceMessagePlayer } from './Modals';
+import { VideoMessagePlayer, VoiceMessagePlayer } from './Modals';
 
 interface LocalVaultModalProps {
   open: boolean;
@@ -558,6 +558,7 @@ export const LocalVaultModal: React.FC<LocalVaultModalProps> = ({
                       />
                     </div>
                   )}
+                  {entry.video && <VideoMessagePlayer src={entry.video} />}
                   {entry.audio && <VoiceMessagePlayer src={entry.audio} />}
                   {entry.title && (
                     <div className="font-display mb-1.5 text-[19px] font-medium text-[#e3e3e3]">

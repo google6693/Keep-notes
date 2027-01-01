@@ -97,6 +97,7 @@ export default function App() {
   const [ticketInput, setTicketInput] = useState('');
   const [ticketError, setTicketError] = useState('');
   const [ticketLoading, setTicketLoading] = useState(false);
+  const [travelSearchNonce, setTravelSearchNonce] = useState(0);
 
   const [secretOpen, setSecretOpen] = useState(false);
   const [secretTitle, setSecretTitle] = useState('');
@@ -316,8 +317,9 @@ export default function App() {
       replyTo?: ReplyTarget | null,
       image?: string,
       audio?: string,
+      video?: string,
     ) => {
-      if (!title && !body && !image && !audio) return Promise.resolve();
+      if (!title && !body && !image && !audio && !video) return Promise.resolve();
       const prevTask = channelQueueRef.current[channelId] ?? Promise.resolve();
       const nextTask = prevTask
         .catch(() => undefined)
@@ -361,6 +363,7 @@ export default function App() {
               body,
               ...(image ? { image } : {}),
               ...(audio ? { audio } : {}),
+              ...(video ? { video } : {}),
               sentAt: new Date().toISOString(),
               ...(cleanReply ? { replyTo: cleanReply } : {}),
             };
@@ -389,21 +392,21 @@ export default function App() {
   );
 
   const handleShareNote = useCallback(
-    async (title: string, body: string, image?: string, audio?: string) => {
+    async (title: string, body: string, image?: string, audio?: string, video?: string) => {
       const replyTo = pendingReplyToRef.current;
       pendingReplyToRef.current = null;
       setShareOpen(true);
-      await writeEncryptedToChannel(SHARE_CHANNEL_ID, title, body, replyTo, image, audio);
+      await writeEncryptedToChannel(SHARE_CHANNEL_ID, title, body, replyTo, image, audio, video);
     },
     [writeEncryptedToChannel],
   );
 
   const handleSendLabelNote = useCallback(
-    async (title: string, body: string, image?: string, audio?: string) => {
+    async (title: string, body: string, image?: string, audio?: string, video?: string) => {
       const replyTo = pendingReplyToRef.current;
       pendingReplyToRef.current = null;
       showToast('Label updated');
-      await writeEncryptedToChannel(LABEL_CHANNEL_ID, title, body, replyTo, image, audio);
+      await writeEncryptedToChannel(LABEL_CHANNEL_ID, title, body, replyTo, image, audio, video);
     },
     [showToast, writeEncryptedToChannel],
   );
@@ -474,7 +477,8 @@ export default function App() {
                     p.title === nextList[i].title &&
                     p.body === nextList[i].body &&
                     p.image === nextList[i].image &&
-                    p.audio === nextList[i].audio,
+                    p.audio === nextList[i].audio &&
+                    p.video === nextList[i].video,
                 )
               ) {
                 return prev;
@@ -833,6 +837,7 @@ export default function App() {
           setTicketError('');
           setTicketOpen(true);
         }}
+        travelSearchNonce={travelSearchNonce}
       />
 
       <SecretReaderView
@@ -866,9 +871,11 @@ export default function App() {
               ? { body: entry.body.trim().slice(0, 200) }
               : entry.image
                 ? { body: 'Photo' }
-                : entry.audio
-                  ? { body: 'Audio' }
-                  : {}),
+                : entry.video
+                  ? { body: 'Video' }
+                  : entry.audio
+                    ? { body: 'Audio' }
+                    : {}),
           };
           void closeAndPurgeSecretMessage();
           pendingReplyToRef.current =
@@ -909,6 +916,12 @@ export default function App() {
           setTicketOpen(false);
         }}
         onSubmit={handleOpenTicket}
+        onBrowseTravelNotes={() => {
+          setTicketInput('');
+          setTicketError('');
+          setTicketOpen(false);
+          setTravelSearchNonce((n) => n + 1);
+        }}
       />
 
       <InfoModal

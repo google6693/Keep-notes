@@ -51,12 +51,15 @@ interface NoteEditorProps {
   onRestore?: (noteId: string) => void;
   onCopy: (draft: Omit<NoteDraft, 'id' | 'pinned'>) => void;
   onArchive: (draft: NoteDraft) => void;
-  onShare: (title: string, body: string, image?: string, audio?: string) => void;
-  onSendLabel: (title: string, body: string, image?: string, audio?: string) => void;
+  onShare: (title: string, body: string, image?: string, audio?: string, video?: string) => void;
+  onSendLabel: (title: string, body: string, image?: string, audio?: string, video?: string) => void;
   onToast: (msg: string) => void;
 }
 
 const MAX_VOICE_SECS = 18;
+const MAX_VIDEO_SECS = 10;
+const MAX_RAW_VIDEO_BYTES = 440_000;
+const MAX_VIDEO_DATA_URL_LEN = 600_000;
 
 function formatTimer(sec: number): string {
   const s = Math.max(0, Math.floor(sec));
@@ -113,6 +116,218 @@ async function compressImageForChannel(file: File): Promise<string> {
     }
     return lastDataUrl;
   } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
+function pickVideoMimeType(): string | undefined {
+  if (typeof MediaRecorder === 'undefined') return undefined;
+  const candidates = [
+    'video/webm;codecs=vp9,opus',
+    'video/webm;codecs=vp8,opus',
+    'video/webm;codecs=vp8',
+    'video/webm',
+    'video/mp4',
+  ];
+  return candidates.find((m) => MediaRecorder.isTypeSupported(m));
+}
+
+function readBlobAsDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      if (typeof reader.result === 'string') resolve(reader.result);
+      else reject(new Error('Could not read file'));
+    };
+    reader.onerror = () => reject(new Error('Could not read file'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+function normalizeVideoMime(raw: string): string {
+  const lower = raw.toLowerCase();
+  if (lower.startsWith('video/mp4')) return 'video/mp4';
+  if (lower.startsWith('video/quicktime')) return 'video/quicktime';
+  if (lower.startsWith('video/3gpp')) return 'video/3gpp';
+  return 'video/webm';
+}
+
+async function compressVideoForChannel(
+  file: File,
+  isCancelled: () => boolean,
+): Promise<string> {
+  if (typeof MediaRecorder === 'undefined') {
+    throw new Error('Video compression is not supported on this device');
+  }
+  const mimeType = pickVideoMimeType();
+  if (!mimeType) {
+    throw new Error('Video compression is not supported on this browser');
+  }
+
+  const objectUrl = URL.createObjectURL(file);
+  const video = document.createElement('video');
+  video.src = objectUrl;
+  video.playsInline = true;
+  video.preload = 'auto';
+  video.muted = false;
+
+  let audioCtx: AudioContext | null = null;
+  let canvasStream: MediaStream | null = null;
+  let recorder: MediaRecorder | null = null;
+  let rafId = 0;
+  let stopTimer: number | null = null;
+  let safetyTimer: number | null = null;
+
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const onLoaded = () => {
+        cleanup();
+        resolve();
+      };
+      const onError = () => {
+        cleanup();
+        reject(new Error('Unable to read video'));
+      };
+      const cleanup = () => {
+        video.removeEventListener('loadedmetadata', onLoaded);
+        video.removeEventListener('error', onError);
+      };
+      video.addEventListener('loadedmetadata', onLoaded);
+      video.addEventListener('error', onError);
+      video.load();
+    });
+
+    if (isCancelled()) throw new Error('Cancelled');
+
+    const srcW = video.videoWidth || 320;
+    const srcH = video.videoHeight || 240;
+    const maxDim = 360;
+    const scale = Math.min(1, maxDim / Math.max(srcW, srcH));
+    // Keep even dimensions for encoder compatibility
+    const w = Math.max(2, Math.round((srcW * scale) / 2) * 2);
+    const h = Math.max(2, Math.round((srcH * scale) / 2) * 2);
+
+    const rawDuration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : MAX_VIDEO_SECS;
+    const clipSecs = Math.min(rawDuration, MAX_VIDEO_SECS);
+    const targetBytes = 385_000;
+    const totalBps = Math.floor((targetBytes * 8) / Math.max(1, clipSecs));
+    const audioBps = 24_000;
+    const videoBps = Math.max(80_000, Math.min(260_000, totalBps - audioBps));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas unavailable');
+
+    canvasStream = canvas.captureStream(15);
+    const combinedTracks: MediaStreamTrack[] = [...canvasStream.getVideoTracks()];
+
+    // Route audio via AudioContext without connecting to speakers so compression stays silent
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (AudioCtx) {
+        audioCtx = new AudioCtx();
+        const source = audioCtx.createMediaElementSource(video);
+        const dest = audioCtx.createMediaStreamDestination();
+        source.connect(dest);
+        const aTrack = dest.stream.getAudioTracks()[0];
+        if (aTrack) combinedTracks.push(aTrack);
+      }
+    } catch {
+      video.muted = true;
+    }
+
+    const mixedStream = new MediaStream(combinedTracks);
+    const chunks: Blob[] = [];
+    const mediaRecorder = new MediaRecorder(mixedStream, {
+      mimeType,
+      videoBitsPerSecond: videoBps,
+      audioBitsPerSecond: audioBps,
+    });
+    recorder = mediaRecorder;
+    const blobPromise = new Promise<Blob>((resolve, reject) => {
+      mediaRecorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+      };
+      mediaRecorder.onerror = () => reject(new Error('Video compression failed'));
+      mediaRecorder.onstop = () => {
+        const cleanType = normalizeVideoMime(mediaRecorder.mimeType || mimeType);
+        resolve(new Blob(chunks, { type: cleanType }));
+      };
+    });
+
+    const drawFrame = () => {
+      if (isCancelled() || video.paused || video.ended) return;
+      ctx.drawImage(video, 0, 0, w, h);
+      rafId = requestAnimationFrame(drawFrame);
+    };
+
+    const stopAll = () => {
+      if (stopTimer) {
+        window.clearTimeout(stopTimer);
+        stopTimer = null;
+      }
+      if (safetyTimer) {
+        window.clearTimeout(safetyTimer);
+        safetyTimer = null;
+      }
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      video.pause();
+      if (mediaRecorder.state !== 'inactive') {
+        try {
+          mediaRecorder.stop();
+        } catch {
+          // Ignore stop errors
+        }
+      }
+    };
+
+    video.currentTime = 0;
+    ctx.drawImage(video, 0, 0, w, h);
+    mediaRecorder.start(250);
+    video.onended = stopAll;
+    stopTimer = window.setTimeout(stopAll, clipSecs * 1000 + 150);
+    safetyTimer = window.setTimeout(stopAll, (MAX_VIDEO_SECS + 5) * 1000);
+
+    try {
+      await video.play();
+    } catch {
+      video.muted = true;
+      await video.play();
+    }
+    drawFrame();
+
+    const blob = await blobPromise;
+    if (isCancelled()) throw new Error('Cancelled');
+    if (blob.size === 0) throw new Error('Could not encode video');
+    const dataUrl = await readBlobAsDataUrl(blob);
+    if (!dataUrl || dataUrl.length > MAX_VIDEO_DATA_URL_LEN) {
+      throw new Error('Video is too large — keep it under 10 seconds');
+    }
+    return dataUrl;
+  } finally {
+    if (stopTimer) window.clearTimeout(stopTimer);
+    if (safetyTimer) window.clearTimeout(safetyTimer);
+    if (rafId) cancelAnimationFrame(rafId);
+    if (recorder && recorder.state !== 'inactive') {
+      try {
+        recorder.stop();
+      } catch {
+        // Ignore stop errors
+      }
+    }
+    video.onended = null;
+    video.pause();
+    video.removeAttribute('src');
+    video.load();
+    canvasStream?.getTracks().forEach((t) => t.stop());
+    if (audioCtx) {
+      void audioCtx.close().catch(() => undefined);
+    }
     URL.revokeObjectURL(objectUrl);
   }
 }
@@ -178,6 +393,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const [labelEditorOpen, setLabelEditorOpen] = useState(false);
   const [attachedImage, setAttachedImage] = useState<string | null>(null);
   const [attachedAudio, setAttachedAudio] = useState<string | null>(null);
+  const [attachedVideo, setAttachedVideo] = useState<string | null>(null);
+  const [compressingVideo, setCompressingVideo] = useState(false);
   const [audioDuration, setAudioDuration] = useState(0);
   const [previewPlaying, setPreviewPlaying] = useState(false);
   const [recording, setRecording] = useState(false);
@@ -213,6 +430,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const discardAudioRef = useRef(false);
   const recordSecsRef = useRef(0);
   const previewAudioRef = useRef<HTMLAudioElement | null>(null);
+  const videoCancelRef = useRef(0);
 
   useEffect(() => {
     if (!open) return;
@@ -244,8 +462,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     setMenuOpen(false);
     setColorOpen(false);
     setLabelEditorOpen(false);
+    videoCancelRef.current += 1;
     setAttachedImage(null);
     setAttachedAudio(null);
+    setAttachedVideo(null);
+    setCompressingVideo(false);
     setAudioDuration(0);
     setPreviewPlaying(false);
     setDrawingOpen(false);
@@ -318,6 +539,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
   useEffect(() => {
     return () => {
+      videoCancelRef.current += 1;
       discardAudioRef.current = true;
       if (recordTimerRef.current) window.clearInterval(recordTimerRef.current);
       mediaStreamRef.current?.getTracks().forEach((t) => t.stop());
@@ -470,8 +692,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     realNewItemRef.current = '';
     setChecklist(null);
     setNewItemText('');
+    videoCancelRef.current += 1;
     setAttachedImage(null);
     setAttachedAudio(null);
+    setAttachedVideo(null);
+    setCompressingVideo(false);
     setAudioDuration(0);
     setDrawingOpen(false);
     setUndoStack(['']);
@@ -694,20 +919,62 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      onToast('Please choose an image file');
+    if (file.type.startsWith('image/')) {
+      try {
+        const compressed = await compressImageForChannel(file);
+        if (!compressed || compressed.length > 42000) {
+          onToast('Image is too large to attach');
+          return;
+        }
+        setAttachedImage(compressed);
+      } catch {
+        onToast('Unable to load image');
+      }
       return;
     }
-    try {
-      const compressed = await compressImageForChannel(file);
-      if (!compressed || compressed.length > 42000) {
-        onToast('Image is too large to attach');
-        return;
+    if (file.type.startsWith('video/')) {
+      const cancelToken = ++videoCancelRef.current;
+      const isCancelled = () => videoCancelRef.current !== cancelToken;
+      const supportedDirectTypes = new Set([
+        'video/mp4',
+        'video/webm',
+        'video/quicktime',
+        'video/3gpp',
+      ]);
+      if (
+        file.size <= MAX_RAW_VIDEO_BYTES &&
+        supportedDirectTypes.has(file.type.toLowerCase())
+      ) {
+        try {
+          const dataUrl = await readBlobAsDataUrl(file);
+          if (isCancelled()) return;
+          if (dataUrl && dataUrl.length <= MAX_VIDEO_DATA_URL_LEN) {
+            setAttachedVideo(dataUrl);
+            return;
+          }
+        } catch {
+          // Fall through to compression
+        }
       }
-      setAttachedImage(compressed);
-    } catch {
-      onToast('Unable to load image');
+      setCompressingVideo(true);
+      try {
+        const compressed = await compressVideoForChannel(file, isCancelled);
+        if (isCancelled()) return;
+        setAttachedVideo(compressed);
+      } catch (err) {
+        if (!isCancelled()) {
+          onToast(
+            err instanceof Error && err.message !== 'Cancelled'
+              ? err.message
+              : 'Video is too large — keep it under 10 seconds',
+          );
+        }
+      } finally {
+        if (!isCancelled()) setCompressingVideo(false);
+      }
+      return;
     }
+    onToast('Please choose an image or short video');
   };
 
   const handleShareClick = () => {
@@ -715,10 +982,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     const currentBody = getDecodedBodyForSend();
     const currentImage = attachedImage ?? undefined;
     const currentAudio = attachedAudio ?? undefined;
+    const currentVideo = attachedVideo ?? undefined;
     setMenuOpen(false);
     resetBuffers();
     onClose();
-    onShare(currentTitle, currentBody, currentImage, currentAudio);
+    onShare(currentTitle, currentBody, currentImage, currentAudio, currentVideo);
   };
 
   const handleLabelClick = () => {
@@ -726,10 +994,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     const currentBody = getDecodedBodyForSend();
     const currentImage = attachedImage ?? undefined;
     const currentAudio = attachedAudio ?? undefined;
+    const currentVideo = attachedVideo ?? undefined;
     setMenuOpen(false);
     resetBuffers();
     onClose();
-    onSendLabel(currentTitle, currentBody, currentImage, currentAudio);
+    onSendLabel(currentTitle, currentBody, currentImage, currentAudio, currentVideo);
   };
 
   const headerPillClass =
@@ -954,6 +1223,48 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               type="button"
               onClick={() => setAttachedImage(null)}
               aria-label="Remove image"
+              className="absolute top-2 right-2 inline-flex h-7 w-7 items-center justify-center rounded-full bg-black/70 text-[#e3e3e3] transition hover:bg-black"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
+
+        {compressingVideo && (
+          <div className="mb-4 flex w-full max-w-sm items-center justify-between gap-3 rounded-2xl border border-white/10 bg-[#1e1f22] px-3.5 py-2.5 text-[13px] text-[#c4c7c5]">
+            <span className="animate-pulse">Compressing video...</span>
+            <button
+              type="button"
+              onClick={() => {
+                videoCancelRef.current += 1;
+                setCompressingVideo(false);
+              }}
+              aria-label="Cancel video compression"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[#9aa0a6] hover:bg-white/8 hover:text-[#e3e3e3]"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
+
+        {!compressingVideo && attachedVideo && (
+          <div
+            className="relative mb-4 w-fit max-w-full overflow-hidden rounded-2xl border border-white/10 bg-black/40"
+            onContextMenu={(e) => e.preventDefault()}
+          >
+            <video
+              src={attachedVideo}
+              controls
+              playsInline
+              controlsList="nodownload noplaybackrate noremoteplayback"
+              disablePictureInPicture
+              onContextMenu={(e) => e.preventDefault()}
+              className="block max-h-60 w-auto max-w-full object-contain"
+            />
+            <button
+              type="button"
+              onClick={() => setAttachedVideo(null)}
+              aria-label="Remove video"
               className="absolute top-2 right-2 inline-flex h-7 w-7 items-center justify-center rounded-full bg-black/70 text-[#e3e3e3] transition hover:bg-black"
             >
               <X className="h-4 w-4" />
@@ -1241,16 +1552,17 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           <input
             ref={fileInputRef}
             type="file"
-            accept="image/*"
+            accept="image/*,video/*"
             onChange={(e) => void handlePickPhoto(e)}
             className="hidden"
           />
           <button
             type="button"
+            disabled={compressingVideo}
             onClick={() => fileInputRef.current?.click()}
-            aria-label="Add image"
-            className={`inline-flex h-10 w-10 items-center justify-center rounded-full transition hover:bg-white/8 active:scale-95 ${
-              attachedImage ? 'text-[#a8c7fa]' : 'text-[#e3e3e3]'
+            aria-label="Add image or video"
+            className={`inline-flex h-10 w-10 items-center justify-center rounded-full transition hover:bg-white/8 active:scale-95 disabled:opacity-50 ${
+              attachedImage || attachedVideo ? 'text-[#a8c7fa]' : 'text-[#e3e3e3]'
             }`}
           >
             <Image className="h-[21px] w-[21px]" strokeWidth={1.85} />

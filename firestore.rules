@@ -53,7 +53,7 @@ service cloud.firestore {
         && data.v == 1
         && isBase64String(data.salt, 16, 64)
         && isBase64String(data.iv, 12, 64)
-        && isBase64String(data.payload, 1, 65536)
+        && isBase64String(data.payload, 1, 850000)
         && data.ts is timestamp
         && data.ts == request.time;
     }
